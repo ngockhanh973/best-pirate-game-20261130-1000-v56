@@ -1,127 +1,154 @@
-// TIDEWRAKE v61 — palette and canvas drawing helpers.
-// One job: every panel, pill, headline and label in the game shares these.
-export const W = 1280;
-export const H = 800;
-export const INK = '#2b2118';
-export const CREAM = '#f7ead0';
-export const CREAM2 = '#efe0bd';
-export const NAVY = '#1d2b45';
-export const NAVY2 = '#24365a';
-export const GOLD = '#d9a441';
-export const GOLD2 = '#e8b64c';
-export const RED = '#a33327';
-export const RED2 = '#8e2f23';
-export const GREEN = '#2e6b34';
-export const SERIF = 'Georgia, "Times New Roman", serif';
-export const SANS = '"Trebuchet MS", Verdana, sans-serif';
+// theme.js — TIDEWRAKE v62: palette, fonts and canvas primitives.
+// One job: every drawing helper the renderers share. No game data here.
+(function (global) {
+  'use strict';
 
-export function rr(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
+  var CREAM = '#f7ead0';
+  var CREAM_DARK = '#e8d5ae';
+  var INK = '#2a1c10';
+  var RED = '#a31621';
+  var RED_DARK = '#7d0f18';
+  var GOLD = '#e8b64c';
+  var GOLD_DARK = '#b98a2e';
+  var NAVY = '#1d2f4d';
+  var NAVY_DARK = '#12203a';
+  var TEAL = '#1f7a6d';
+  var SKY = '#f2a65a';
 
-// Cream panel: the game's paper. opts: {fill, border, lw, shadow}
-export function panel(ctx, x, y, w, h, opts = {}) {
-  ctx.save();
-  if (opts.shadow !== false) {
-    ctx.shadowColor = 'rgba(20,12,4,0.45)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 3;
+  var FONT_HEAD = '"Georgia", "Times New Roman", serif';
+  var FONT_BODY = '"Trebuchet MS", "Segoe UI", sans-serif';
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function rr(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
   }
-  rr(ctx, x, y, w, h, opts.r ?? 12);
-  ctx.fillStyle = opts.fill ?? CREAM;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = opts.lw ?? 2;
-  ctx.strokeStyle = opts.border ?? '#6b4f2a';
-  ctx.stroke();
-  ctx.restore();
-}
 
-// Dark navy panel with a gold rim, for enemy labels and controls.
-export function darkPanel(ctx, x, y, w, h, opts = {}) {
-  ctx.save();
-  ctx.shadowColor = 'rgba(20,12,4,0.5)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 3;
-  rr(ctx, x, y, w, h, opts.r ?? 12);
-  ctx.fillStyle = opts.fill ?? NAVY;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = opts.lw ?? 2;
-  ctx.strokeStyle = opts.border ?? GOLD;
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function txt(ctx, s, x, y, size, color, font = SANS, align = 'left', weight = '') {
-  ctx.save();
-  ctx.font = `${weight ? weight + ' ' : ''}${size}px ${font}`;
-  ctx.fillStyle = color;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(s, x, y);
-  ctx.restore();
-}
-
-// Big poetic headline: cream serif with a heavy dark outline.
-export function headline(ctx, s, cx, y, size = 92) {
-  ctx.save();
-  ctx.font = `900 ${size}px ${SERIF}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(30,16,6,0.9)';
-  ctx.lineWidth = Math.max(6, size / 11);
-  ctx.strokeText(s, cx, y);
-  ctx.fillStyle = '#fdf6e3';
-  ctx.fillText(s, cx, y);
-  ctx.restore();
-}
-
-// Gold sub-headline with a dark outline.
-export function goldline(ctx, s, cx, y, size = 30) {
-  ctx.save();
-  ctx.font = `900 ${size}px ${SERIF}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(30,16,6,0.9)';
-  ctx.lineWidth = Math.max(4, size / 8);
-  ctx.strokeText(s, cx, y);
-  ctx.fillStyle = GOLD2;
-  ctx.fillText(s, cx, y);
-  ctx.restore();
-}
-
-// Small red section label inside a cream panel.
-export function sectionLabel(ctx, s, x, y, size = 17) {
-  txt(ctx, s, x, y, size, RED, SANS, 'left', 'bold');
-}
-
-// A thin progress bar with a label above it. fill is 0..1.
-export function labeledBar(ctx, x, y, w, label, fill, opts = {}) {
-  txt(ctx, label, x, y, opts.labelSize ?? 15, INK, SANS, 'left', 'bold');
-  const bx = x;
-  const by = y + 6;
-  const bh = opts.barH ?? 10;
-  rr(ctx, bx, by, w, bh, 5);
-  ctx.fillStyle = '#cbb98d';
-  ctx.fill();
-  if (fill > 0) {
-    rr(ctx, bx, by, Math.max(8, w * fill), bh, 5);
-    ctx.fillStyle = opts.fillColor ?? GOLD;
+  function panel(ctx, x, y, w, h, fill, stroke, lw) {
+    ctx.save();
+    ctx.fillStyle = fill || CREAM;
+    ctx.strokeStyle = stroke || INK;
+    ctx.lineWidth = lw || 2;
+    rr(ctx, x, y, w, h, 10);
     ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = '#6b4f2a';
-  rr(ctx, bx, by, w, bh, 5);
-  ctx.stroke();
-  return { x: bx, y: by, w, h: bh };
-}
+
+  function pill(ctx, x, y, w, h, fill, stroke) {
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke || GOLD;
+    ctx.lineWidth = 2;
+    rr(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function text(ctx, s, x, y, font, color, align, baseline) {
+    ctx.save();
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = baseline || 'alphabetic';
+    ctx.fillText(s, x, y);
+    ctx.restore();
+  }
+
+  function textW(ctx, s, font) {
+    ctx.save();
+    ctx.font = font;
+    var w = ctx.measureText(s).width;
+    ctx.restore();
+    return w;
+  }
+
+  function headline(ctx, s, x, y, px, color, strokeColor) {
+    ctx.save();
+    ctx.font = '900 ' + px + 'px ' + FONT_HEAD;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = strokeColor || INK;
+    ctx.lineWidth = Math.max(4, px / 9);
+    ctx.strokeText(s, x, y);
+    ctx.fillStyle = color || CREAM;
+    ctx.fillText(s, x, y);
+    ctx.restore();
+  }
+
+  function bar(ctx, x, y, w, h, frac, fill, bg) {
+    ctx.save();
+    rr(ctx, x, y, w, h, h / 2);
+    ctx.fillStyle = bg || 'rgba(0,0,0,0.25)';
+    ctx.fill();
+    if (frac > 0) {
+      rr(ctx, x, y, Math.max(h, w * clamp(frac, 0, 1)), h, h / 2);
+      ctx.fillStyle = fill || GOLD;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function compassRose(ctx, cx, cy, r, headingDeg) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = NAVY_DARK;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = CREAM;
+    ctx.font = 'bold ' + Math.round(r * 0.42) + 'px ' + FONT_BODY;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', 0, -r + r * 0.28);
+    ctx.fillText('S', 0, r - r * 0.28);
+    ctx.fillText('W', -r + r * 0.30, 0);
+    ctx.fillText('E', r - r * 0.30, 0);
+    var a = (headingDeg - 90) * Math.PI / 180;
+    ctx.rotate(a);
+    ctx.fillStyle = RED;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.72);
+    ctx.lineTo(r * 0.20, 0);
+    ctx.lineTo(-r * 0.20, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = CREAM;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.72);
+    ctx.lineTo(r * 0.20, 0);
+    ctx.lineTo(-r * 0.20, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function cover(ctx, img, x, y, w, h) {
+    if (!img || !img.naturalWidth) return;
+    var s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
+    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  }
+
+  global.TW_THEME = {
+    CREAM: CREAM, CREAM_DARK: CREAM_DARK, INK: INK, RED: RED, RED_DARK: RED_DARK,
+    GOLD: GOLD, GOLD_DARK: GOLD_DARK, NAVY: NAVY, NAVY_DARK: NAVY_DARK,
+    TEAL: TEAL, SKY: SKY, FONT_HEAD: FONT_HEAD, FONT_BODY: FONT_BODY,
+    clamp: clamp, lerp: lerp, rr: rr, panel: panel, pill: pill,
+    text: text, textW: textW, headline: headline, bar: bar,
+    compassRose: compassRose, cover: cover
+  };
+})(window);

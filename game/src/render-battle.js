@@ -1,80 +1,118 @@
-// TIDEWRAKE v61 — shot 3: battle. The failure-then-fix shot.
-// The dump is the story, told as before/after: BEFORE heel 20° wide,
-// AFTER 6 crates overboard, heel 9°, on target. The volley's damage
-// reconciles in the open (127 on a 220 hull is 42%), the reload carries
-// its reason (hull 31% costs +0.5s), and the boarding choice is three
-// real buttons — GRAPPLE already chosen here.
-import { W, H, panel, darkPanel, txt, headline, goldline, INK, CREAM, GOLD, NAVY, RED } from './theme.js';
-import { drawTopStrip, drawGoal, drawBehaviour, drawGunsPanel, drawFooter, drawShipPanel } from './hud.js';
-import { drawWindPanel } from './wind.js';
-import { drawArc, drawTargetRing, drawDamage, drawSmoke } from './arc.js';
+// render-battle.js — TIDEWRAKE v62: the battle phase (shot 3).
+// One job: draw the dump-cargo turning point. Six crates go overboard on
+// code, the heel falls 20° to 9°, the shot finds her, and the volley lands
+// 127 damage — the enemy hull reads 93/220. The painted ships come from
+// bg-battle.png; the lanes, arc, crates, damage and HUD are the game loop.
+(function (global) {
+  'use strict';
+  var T = global.TW_THEME;
+  var HUD = global.TW_HUD;
+  var ARC = global.TW_ARC;
+  var W = global.TW_WIND;
 
-export function renderBattle(ctx, game) {
-  const { state: s, assets, feel } = game;
-  ctx.drawImage(assets.battle, 0, 0, W, H);
-  const layout = {};
-  layout.topStrip = drawTopStrip(ctx, s);
-  layout.goal = drawGoal(ctx, s, 16, 76, 480);
-  layout.shipPanel = drawShipPanel(ctx, s, 784, 76, 480);
-
-  headline(ctx, 'DUMP CARGO', 640, 260, 84);
-  layout.headline = { text: 'DUMP CARGO', x: 365, y: 186, w: 550, h: 84, px: 84 };
-  goldline(ctx, 'HEEL 20° TO 9° — THE SHOT FINDS HER', 640, 296, 28);
-
-  // Before / after, above the arc's peak so neither pill touches it.
-  darkPanel(ctx, 430, 312, 420, 38, { r: 19, fill: '#5a1f1a', border: '#d9a441' });
-  txt(ctx, 'BEFORE — HEEL 20° · WIDE', 640, 338, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
-  layout.before = { x: 430, y: 312, w: 420, h: 38 };
-  darkPanel(ctx, 410, 356, 460, 38, { r: 19, fill: '#8a6d2b', border: GOLD });
-  txt(ctx, 'AFTER DUMP — 6 CRATES OVERBOARD · HEEL 9° · ON TARGET', 640, 382, 16, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
-  layout.after = { x: 410, y: 356, w: 460, h: 38 };
-
-  layout.arc = drawArc(ctx, 'battle', feel.shots);
-  drawSmoke(ctx, feel.smoke);
-  layout.targetRing = drawTargetRing(ctx, 'battle');
-  layout.minus69 = drawDamage(ctx, 'battle');
-
-  // Enemy label, above her sails, clear of the ring below it and of the
-  // BEFORE pill to its left.
-  darkPanel(ctx, 860, 300, 400, 40, { r: 20 });
-  txt(ctx, `CRIMSON SLOOP · HULL ${s.enemyHull}% · FLEEING`, 1060, 326, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
-  layout.enemyPill = { x: 860, y: 300, w: 400, h: 40 };
-
-  // Behaviour on the left, over the rigging as before — the ship's hull
-  // and muzzle stay visible below it.
-  layout.behaviour = drawBehaviour(ctx, s, 16, 300, 300);
-
-  // Rum-shot pill below the arc's midsection, in open sea.
-  panel(ctx, 610, 480, 180, 34, { r: 17 });
-  txt(ctx, 'RUM SHOT · 271 m', 700, 503, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
-  layout.rumShot = { x: 610, y: 480, w: 180, h: 34 };
-
-  layout.wind = drawWindPanel(ctx, s, 16, 630, 360, 110);
-  layout.guns = drawGunsPanel(ctx, s, 388, 596, 504);
-
-  // Boarding: three real buttons; GRAPPLE is the chosen one here.
-  const moves = [
-    { key: 'grapple', label: 'GRAPPLE', hint: '[1]' },
-    { key: 'fire', label: 'FIRE', hint: '[2]' },
-    { key: 'letgo', label: 'LET GO', hint: '[3]' },
+  var BOW = { x: 367, y: 507 };
+  var TARGET = { x: 1040, y: 500 };
+  // Crates dumped from the stern into open water: y 532–586, clear of the
+  // wind panel (top 592) and of the hold panel (left 372). Earlier they
+  // sat at y 582–736 and the wind panel hid four of the six.
+  var CRATES = [
+    { x: 120, y: 540, r: 0.4 }, { x: 200, y: 562, r: -0.3 }, { x: 280, y: 532, r: 0.7 },
+    { x: 150, y: 572, r: -0.6 }, { x: 320, y: 568, r: 0.2 }, { x: 90, y: 552, r: 0.9 }
   ];
-  layout.board = {};
-  moves.forEach((m, i) => {
-    const x = 400 + i * 165;
-    const chosen = s.boarded === m.key;
-    darkPanel(ctx, x, 712, 150, 36, {
-      r: 10,
-      fill: chosen ? '#8a6d2b' : NAVY,
-      border: chosen ? GOLD : '#6b4f2a',
-    });
-    txt(ctx, chosen ? `✓ ${m.label}` : m.label, x + 75, 736, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
-    layout.board[m.key] = { x, y: 712, w: 150, h: 36 };
-  });
-  if (s.boarded) layout.boarded = layout.board[s.boarded];
 
-  layout.bottomBar = drawFooter(ctx, s);
-  layout.bottomBar.text = `BALLAST ${s.ballast}t · HEEL ${s.heel}° · WIND ${s.wind} · GOLD ${s.gold.toLocaleString('en-US')} · HULL ${s.hull}%`;
-  layout.ship = { bow: { x: 367, y: 507 } };
-  layout.camera = { x: 640, y: 400 };
-  game.layout = layout;
-}
+  function drawCrates(ctx) {
+    CRATES.forEach(function (c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.r);
+      ctx.fillStyle = '#8a5a2e';
+      ctx.fillRect(-14, -14, 28, 28);
+      ctx.strokeStyle = T.INK;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-14, -14, 28, 28);
+      ctx.fillStyle = '#b98a4e';
+      ctx.fillRect(-14, -14, 28, 8);
+      ctx.restore();
+    });
+  }
+
+  function draw(ctx, s, feel, bg, layout) {
+    T.cover(ctx, bg, 0, 0, 1280, 800);
+    var lanes = W.drawWindLanes(ctx, s.windPoint, true);
+    if (s.dumped) drawCrates(ctx);
+    ARC.drawArc(ctx, BOW, TARGET, feel);
+    if (feel.lastVolley) ARC.drawDamage(ctx, TARGET, feel.lastVolley);
+
+    HUD.topBar(ctx, s, layout);
+    HUD.goalPanel(ctx, s, 16, 84, 430, 90, layout);
+    HUD.shipPanel(ctx, s, 830, 84, 434, layout);
+    // Short title + 15px stages: the 300px panel fits the full BROADSIDE
+    // line without cutting it at the right edge.
+    HUD.behaviourPanel(ctx, s, 16, 300, 300, layout,
+      { title: 'ENEMY BEHAVIOUR — FEN ROOK', fontPx: 15, showStatus: true });
+
+    T.headline(ctx, 'DUMP CARGO', 640, 245, 84);
+    T.headline(ctx, 'HEEL 20° TO 9° — THE SHOT FINDS HER', 640, 300, 26, T.GOLD, T.INK);
+
+    T.pill(ctx, 500, 322, 280, 38, T.RED_DARK, T.GOLD);
+    T.text(ctx, 'BEFORE — HEEL 20° · WIDE', 640, 341, 'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+    T.pill(ctx, 400, 368, 480, 38, '#6b6b1e', T.GOLD);
+    T.text(ctx, 'AFTER DUMP — 6 CRATES OVERBOARD · HEEL 9° · ON TARGET', 640, 387,
+      'bold 16px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+
+    T.pill(ctx, 920, 322, 340, 38, T.NAVY_DARK, T.GOLD);
+    T.text(ctx, 'CRIMSON SLOOP · HULL 42% · FLEEING', 1090, 341,
+      'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+
+    T.pill(ctx, 590, 478, 200, 36, T.CREAM, T.INK);
+    T.text(ctx, 'RUM SHOT · 271 m', 690, 496, 'bold 17px ' + T.FONT_BODY, T.INK, 'center', 'middle');
+
+    ctx.save();
+    ctx.font = 'bold 20px ' + T.FONT_BODY;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = T.INK;
+    ctx.lineWidth = 4;
+    // Right-aligned at the canvas edge so the hold panel (right edge 860)
+    // never covers the start of the line.
+    ctx.strokeText('VOLLEY 127 DMG · HULL 93/220', 1264, 625);
+    ctx.fillStyle = T.CREAM;
+    ctx.fillText('VOLLEY 127 DMG · HULL 93/220', 1264, 625);
+    ctx.restore();
+
+    HUD.windPanel(ctx, s, 16, 592, 340, 150, layout);
+    HUD.holdCrewPanel(ctx, s, 372, 592, 488, 120, layout, false);
+
+    var by = 718, bh = 34;
+    T.pill(ctx, 372, by, 150, bh, T.GOLD_DARK, T.GOLD);
+    T.text(ctx, '✓ GRAPPLE', 447, by + 17, 'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+    T.pill(ctx, 532, by, 150, bh, T.NAVY_DARK, T.GOLD);
+    T.text(ctx, 'FIRE', 607, by + 17, 'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+    T.pill(ctx, 692, by, 150, bh, T.NAVY_DARK, T.GOLD);
+    T.text(ctx, 'LET GO', 767, by + 17, 'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+
+    if (s.boarded === 'grapple') {
+      T.pill(ctx, 852, by, 150, bh, T.RED_DARK, T.GOLD);
+      T.text(ctx, 'GRAPPLED', 927, by + 17, 'bold 17px ' + T.FONT_BODY, T.CREAM, 'center', 'middle');
+      layout.boarded = { x: 852, y: by, w: 150, h: bh };
+    }
+
+    HUD.bottomBar(ctx, s, layout);
+
+    layout.camera = { x: 640, y: 400 };
+    layout.ship = { bow: { x: BOW.x, y: BOW.y } };
+    layout.arc = { muzzle: { x: BOW.x, y: BOW.y } };
+    layout.targetRing = { x: TARGET.x, y: TARGET.y, r: 28 };
+    layout.minus69 = { x: TARGET.x - 70, y: TARGET.y - 8 };
+    layout.board = {
+      grapple: { x: 372, y: by, w: 150, h: bh },
+      fire: { x: 532, y: by, w: 150, h: bh },
+      letgo: { x: 692, y: by, w: 150, h: bh }
+    };
+    layout.windLanes = { count: lanes };
+    layout.phase = 'battle';
+  }
+
+  global.TW_RENDER_BATTLE = { draw: draw, BOW: BOW, TARGET: TARGET };
+})(window);
