@@ -1,132 +1,84 @@
-// hud.js — the shared HUD: the two-row breadth bar, the goal chain, the
-// guns line with ammo and crew, the bottom bar, the control hints and the
-// storm banner. Every number here is a canonical number from state.js.
+// TIDEWRAKE v59 — hud: the shared HUD pieces that appear on more than one
+// shot, drawn the same way everywhere so the four screenshots read as one
+// game. Top breadth bar (two rows), goal chain panel, ship panel, bottom
+// status bar, the control hint (on a dark pill so it reads over the sea),
+// and the enemy behaviour panel.
 
-import { COLORS, FONTS, panel, drawText, progressBar } from './theme.js';
-import { CANON } from './state.js';
-import { ammoLine, crewLine } from './panels.js';
+import { C, F, panel, darkPill, bar, text } from './theme.js';
 
-/** The two-row breadth bar (top of every shot). */
+// Two-row breadth bar across the top: LEG · PORTS · QUESTS · SEA LORDS,
+// then ISLES · CAPTAINS · PRIZES · KILLS. Numbers come from the state.
 export function drawBreadth(ctx, state) {
-  panel(ctx, 16, 8, 1248, 56, { radius: 12 });
-  const row1 = `LEG ${state.legNo ?? state.leg} · PORTS ${state.ports}/${state.portsTotal} · QUESTS ${state.quests}/${state.questsTotal} · SEA LORDS ${state.seaLords}/${state.seaLordsTotal}`;
-  const row2 = `ISLES ${state.isles}/${state.islesTotal} · CAPTAINS ${state.captains}/${state.captainsTotal} · PRIZES ${state.prizes} · KILLS ${state.kills}`;
-  drawText(ctx, row1, 640, 30, {
-    font: `bold 17px ${FONTS.body}`,
-    color: COLORS.ink,
-    align: 'center',
-  });
-  drawText(ctx, row2, 640, 54, {
-    font: `bold 17px ${FONTS.body}`,
-    color: COLORS.ink,
-    align: 'center',
-  });
+  const row1 = `LEG ${state.leg} · PORTS ${state.ports}/6 · QUESTS 3/9 · SEA LORDS 1/6`;
+  const row2 = `ISLES 2/12 · CAPTAINS 1/18 · PRIZES ${state.kills} · KILLS ${state.kills}`;
+  panel(ctx, 16, 8, 1248, 56, 10);
+  text(ctx, row1, 640, 32, F.bodyBold, C.ink, 'center');
+  text(ctx, row2, 640, 54, F.bodyBold, C.ink, 'center');
+  return { x: 16, y: 8, w: 1248, h: 56 };
 }
 
-/** Goal-chain lines for a shot: title, bar fraction, NOW and NEXT. */
-function goalSpec(state, kind) {
-  if (kind === 'powder') {
-    return {
-      title: 'GOAL ▸ STOCK POWDER',
-      frac: state.powder / 8,
-      now: 'POWDER 8/8 STOCKED',
-      next: 'SAIL · FULL GUNS',
-    };
-  }
-  if (state.shot === 3) {
-    return {
-      title: `GOAL ▸ SEA LORD ${state.seaLords}/${state.seaLordsTotal} MORROW`,
-      frac: state.seaLords / state.seaLordsTotal,
-      now: 'SINK THE SLOOP 1/1',
-      next: 'PRIZE 1,400 GOLD',
-    };
-  }
-  return {
-    title: `GOAL ▸ SEA LORD ${state.seaLords}/${state.seaLordsTotal} MORROW`,
-    frac: state.seaLords / state.seaLordsTotal,
-    now: 'SINK THE SLOOP 0/1',
-    next: `MORROW · ${CANON.seaLord.bountyGold.toLocaleString('en-US')} GOLD`,
-  };
+// Goal chain (top-left): title + progress bar + NOW / NEXT line.
+export function drawGoal(ctx, title, nowText, frac) {
+  panel(ctx, 16, 72, 524, 64, 10);
+  text(ctx, title, 30, 96, F.title, C.ink, 'left');
+  bar(ctx, 448, 82, 76, 12, frac);
+  text(ctx, nowText, 30, 120, F.smallBold, C.inkSoft, 'left');
+  return { x: 16, y: 72, w: 524, h: 64 };
 }
 
-/** The goal chain panel: title + progress bar + NOW + NEXT. */
-export function drawGoal(ctx, state, kind) {
-  const spec = goalSpec(state, kind);
-  const x = 16;
-  const y = 72;
-  const w = 640;
-  const h = 66;
-  panel(ctx, x, y, w, h, { radius: 10, fill: COLORS.parchmentDeep });
-  drawText(ctx, spec.title, x + 14, y + 24, {
-    font: `bold 16px ${FONTS.body}`,
-    color: COLORS.ink,
-  });
-  progressBar(ctx, x + w - 150, y + 13, 120, 12, spec.frac);
-  drawText(ctx, `NOW: ${spec.now} · NEXT: ${spec.next}`, x + 14, y + 50, {
-    font: `bold 14px ${FONTS.body}`,
-    color: COLORS.inkSoft,
-  });
+// Ship panel (top-right): LANTERNDUSK + hull / cargo / powder / speed.
+export function drawShipPanel(ctx, state) {
+  panel(ctx, 905, 72, 359, 128, 10);
+  text(ctx, 'LANTERNDUSK', 925, 96, F.titleRed, C.red, 'left');
+  text(ctx, `HULL ${state.hull}%`, 925, 120, F.bodyBold, C.ink, 'left');
+  text(ctx, `CACAO ${state.cacao}`, 925, 144, F.bodyBold, C.ink, 'left');
+  text(ctx, `POWDER ${state.powder} VOLLEYS`, 925, 168, F.bodyBold, C.ink, 'left');
+  text(ctx, `SPEED ${state.speed.toFixed(1)} kt`, 925, 192, F.bodyBold, C.ink, 'left');
+  return { x: 905, y: 72, w: 359, h: 128 };
 }
 
-/** The guns line: one tall pill, guns on top, ammo + crew below. `y` is the
- *  pill's top (682 under sail; 620 in battle, where the board buttons sit
- *  below it). */
-export function drawGuns(ctx, state, y = 682) {
-  const cx = 640;
-  const w = 580;
-  const h = 58;
-  panel(ctx, cx - w / 2, y, w, h, { radius: h / 2 });
-  drawText(ctx, `${state.ballsPerVolley} BALLS / VOLLEY · RELOAD ${state.reload.toFixed(1)}s · POWDER FOR ${state.powder} VOLLEYS`, cx, y + 22, {
-    font: `bold 16px ${FONTS.body}`,
-    color: COLORS.ink,
-    align: 'center',
-  });
-  drawText(ctx, `${ammoLine()} · ${crewLine()}`, cx, y + 46, {
-    font: `14px ${FONTS.body}`,
-    color: COLORS.inkSoft,
-    align: 'center',
-  });
-}
-
-/** The bottom bar: ballast, heel, wind, gold and hull. */
+// Bottom status bar: ballast · heel · wind · gold · hull. Returns its text
+// so the probe can check it.
 export function drawBottomBar(ctx, state) {
-  panel(ctx, 16, 766, 1248, 28, { radius: 10 });
-  const text = `BALLAST ${state.ballast}t · HEEL ${state.heel}° · WIND ${state.wind} ${state.windSpeed} · GOLD ${state.gold.toLocaleString('en-US')} · HULL ${state.hull}%`;
-  drawText(ctx, text, 640, 785, {
-    font: `bold 15px ${FONTS.body}`,
-    color: COLORS.ink,
-    align: 'center',
-  });
+  const gold = state.gold.toLocaleString('en-US');
+  const txt = `BALLAST ${state.ballast}t · HEEL ${state.heel}° · WIND ${state.wind} · GOLD ${gold} · HULL ${state.hull}%`;
+  panel(ctx, 16, 760, 1248, 30, 8);
+  text(ctx, txt, 640, 781, F.bodyBold, C.ink, 'center');
+  return { x: 16, y: 760, w: 1248, h: 30, text: txt };
 }
 
-/** The control hints, centred just above the bottom bar. */
-export function drawControls(ctx) {
-  drawText(ctx, 'WASD HELM · SPACE FIRE · C DUMP · 1/2/3 BOARD', 640, 758, {
-    font: `bold 13px ${FONTS.body}`,
-    color: COLORS.cream,
-    align: 'center',
-    shadow: true,
-    shadowColor: 'rgba(0,0,0,0.6)',
-    shadowBlur: 3,
-  });
-}
-
-/** The storm banner: a red pill at the bottom-left. */
-export function drawStorm(ctx, state) {
-  const text = `STORM ${state.storm.dir} · GUSTS ${state.storm.gusts} KT`;
+// Control hint, centred, on a dark pill so it reads over the sea.
+// (v58 drew it bare and it washed out on the waves.)
+export function drawControls(ctx, y = 736) {
+  const label = 'WASD HELM · SPACE FIRE · C DUMP · 1/2/3 BOARD';
   ctx.save();
-  ctx.font = `bold 15px ${FONTS.body}`;
-  const w = ctx.measureText(text).width + 28;
-  panel(ctx, 16, 720, w, 28, {
-    radius: 14,
-    fill: COLORS.red,
-    border: COLORS.redBright,
-    shadow: false,
-  });
-  drawText(ctx, text, 16 + w / 2, 739, {
-    font: `bold 15px ${FONTS.body}`,
-    color: COLORS.cream,
-    align: 'center',
-  });
+  ctx.font = F.smallBold;
+  const w = ctx.measureText(label).width + 36;
   ctx.restore();
+  const x = 640 - w / 2;
+  darkPill(ctx, x, y, w, 24, 0.62);
+  text(ctx, label, 640, y + 17, F.smallBold, C.white, 'center');
+  return { x, y, w, h: 24 };
+}
+
+// Enemy behaviour panel. The fourth line is optional: battle adds the
+// enemy's current hull so the panel says what is happening now, not just
+// the standing orders.
+export function drawBehaviour(ctx, x, y, extraLine = null) {
+  const h = extraLine ? 124 : 100;
+  panel(ctx, x, y, 296, h, 10);
+  text(ctx, 'ENEMY BEHAVIOUR', x + 16, y + 22, F.titleRed, C.red, 'left');
+  text(ctx, 'CLOSES INSIDE 5.0 NM', x + 16, y + 44, F.bodyBold, C.ink, 'left');
+  text(ctx, 'ATTACKS INSIDE 2.5 NM', x + 16, y + 66, F.bodyBold, C.ink, 'left');
+  text(ctx, 'FLEES BELOW 50% HULL', x + 16, y + 88, F.bodyBold, C.ink, 'left');
+  if (extraLine) text(ctx, extraLine, x + 16, y + 110, F.bodyBold, C.red, 'left');
+  return { x, y, w: 296, h };
+}
+
+// Second-sloop pill: the threat on the horizon that holds fire.
+export function drawSloop2(ctx, x, y) {
+  panel(ctx, x, y, 176, 52, 10);
+  text(ctx, '2ND SLOOP', x + 88, y + 22, F.bodyBold, C.ink, 'center');
+  text(ctx, '3.4 nm · HOLDS FIRE', x + 88, y + 42, F.small, C.inkSoft, 'center');
+  return { x, y, w: 176, h: 52 };
 }

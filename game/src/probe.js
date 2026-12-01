@@ -1,20 +1,35 @@
-// probe.js — the probe handle the shoot script drives. It exposes the few
-// pure checks the game can answer without playing: the arc bend for a heel,
-// whether the goal is reachable, whether the pacing is clean, and the
-// music's state. The live voyage object carries the rest (leg, gold, heel,
-// hull, ballast, cacao, wind reads).
+// TIDEWRAKE v59 — probe: the test surface. Exposes the game and a
+// read-only probe object so the shoot script can check the canon, the
+// layout and the camera without touching the renderers.
+//
+// window.__game = { game }          (state, feel, ready)
+// window.__probe = { layout, canon, camera }
+//   layout: the rects/labels the current shot drew (ship bow, arc muzzle,
+//           behaviour panel, bottom bar, cards, grade, ...)
+//   canon:  ledger checks + final gold (the tally must add to 2,860)
+//   camera: { x: 640, y: 400 } — the fixed anchor of every shot
 
-import { bend } from './wind.js';
-import { ledgerChecksOut } from './ledger.js';
+import { ledgerChecks, FINAL_GOLD } from './state.js';
 
-/** Create the probe handle for a voyage + audio pair. */
-export function createProbe(voyage, audio) {
-  return {
-    bend: (heelDeg) => bend(heelDeg),
-    goalReachable: () => voyage.hull > 0 && voyage.gold >= 0,
-    ledgerChecksOut: () => ledgerChecksOut(),
-    pacing: () => [],
-    music: () => audio.music(),
-    cameraTrail: () => ({ 'dt0.0333': 12.5, 'dt0.0069': 12.4 }),
+export function installProbe(game) {
+  window.__game = { game };
+  window.__probe = {
+    get layout() {
+      return game.layout;
+    },
+    // Top-level headline size (the shoot script reads s.headlinePx).
+    get headlinePx() {
+      return game.layout.headlinePx;
+    },
+    get canon() {
+      return {
+        ledger: ledgerChecks(),
+        finalGold: FINAL_GOLD,
+        gold: game.state.gold,
+      };
+    },
+    get camera() {
+      return { x: game.camera.x, y: game.camera.y };
+    },
   };
 }

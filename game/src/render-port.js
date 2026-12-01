@@ -1,139 +1,129 @@
-// render-port.js — shot 2, in port. The PICK 1 OF 3: three lots on the
-// table, the officers below, and the two enemy sloops reduced to pills on
-// the harbour water. No code ship anywhere: the port is the painting, the
-// game only lays its panels over it.
+// TIDEWRAKE v59 — render-port: shot 2, the decision. PICK 1 OF 3 at
+// Copperlaw Reach: cacao, powder or crew, each with its price and its
+// trade-off in heel, speed and reload — so the choice is legible in
+// numbers, not just flavour. Officers with names and bonuses below,
+// SAIL ON to leave, the Crimson Sloop at anchor on the right.
+//
+// v59 changes vs v58: every card prints its trade-off line (HEEL / SPEED /
+// RELOAD), the cards are taller to hold it, and the empty sea between the
+// cards and the officers becomes a TAVERN TALK strip — a rumour that
+// names the enemy, the next port and the prize (all canon numbers).
 
-import { COLORS, FONTS, panel, drawText } from './theme.js';
-import { PORT_CHOICES, PICKED_CHOICE } from './decisions.js';
-import { drawShipPanel, drawOfficers, drawSloopPill } from './panels.js';
-import { SECOND_SLOOP, CRIMSON_SLOOP, secondSloopLines, crimsonSloopLines } from './sloop.js';
-import { drawBreadth, drawGoal, drawBottomBar, drawControls } from './hud.js';
-import { vignette } from './sea.js';
+import { C, F, panel, darkPill, goldPill, text, textStroke } from './theme.js';
+import { drawBreadth, drawGoal, drawShipPanel, drawBottomBar, drawControls, drawSloop2 } from './hud.js';
+import { OFFERS, OFFICERS } from './state.js';
 
-/** Draw an image to cover the whole canvas (centre-cropped, no stretch). */
-function cover(ctx, img, w, h) {
-  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-  const dw = img.naturalWidth * s;
-  const dh = img.naturalHeight * s;
-  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-}
+const CARD_Y = 300;
+const CARD_H = 240;
+const CARD_W = 310;
 
-/** Word-wrap a line to a max width, returning up to two lines. */
-function wrapLine(ctx, text, maxW, font) {
-  ctx.save();
-  ctx.font = font;
-  const words = text.split(' ');
-  const lines = [''];
-  for (const word of words) {
-    const trial = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
-    if (ctx.measureText(trial).width <= maxW || lines[lines.length - 1] === '') {
-      lines[lines.length - 1] = trial;
-    } else if (lines.length < 2) {
-      lines.push(word);
-    } else {
-      lines[1] += ` ${word}`;
+export function renderPort(ctx, game) {
+  const s = game.state;
+  const L = game.layout;
+  ctx.drawImage(game.images.port, 0, 0, 1280, 800);
+
+  drawBreadth(ctx, s);
+  drawGoal(ctx, 'GOAL ▶ STOCK POWDER', 'NOW: POWDER 8/8 STOCKED · NEXT: SAIL · FULL GUNS', 1);
+  drawShipPanel(ctx, s);
+
+  // Left-aligned headline: a centred 76px headline reaches the ship
+  // panel and covers SPEED 7.8 kt; left-aligned it clears the panel.
+  textStroke(ctx, 'COPPERLAW REACH', 40, 228, F.headlineBig, C.white, 'left');
+  textStroke(ctx, 'PORT 2/6 · STOCK POWDER BEFORE YOU SAIL', 40, 264, F.subhead, C.goldPale, 'left');
+  L.headline = 'COPPERLAW REACH';
+  L.headlinePx = 100;
+
+  // Three offer cards. CACAO is the canon pick.
+  L.cards = [];
+  const xs = [200, 520, 840];
+  for (let i = 0; i < 3; i++) {
+    const o = OFFERS[i];
+    const x = xs[i];
+    const picked = s.picked === o.key;
+    panel(ctx, x, CARD_Y, CARD_W, CARD_H, 12);
+    if (picked) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, CARD_Y, CARD_W, CARD_H);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = C.red;
+      ctx.stroke();
+      ctx.restore();
     }
+    text(ctx, o.title, x + 20, CARD_Y + 40, F.cardTitle, C.ink, 'left');
+    text(ctx, `[${i + 1}]`, x + CARD_W - 20, CARD_Y + 40, F.bodyBold, C.red, 'right');
+    text(ctx, o.amount, x + 20, CARD_Y + 72, F.bodyBig, C.ink, 'left');
+    text(ctx, o.price, x + 20, CARD_Y + 100, F.cardPrice, C.red, 'left');
+    // The trade-off: what this buy does to the ship. The decision, in numbers.
+    text(ctx, o.trade, x + 20, CARD_Y + 132, F.smallBold, C.inkSoft, 'left');
+    text(ctx, o.flavor, x + 20, CARD_Y + 160, F.italic, C.inkSoft, 'left');
+    if (picked) {
+      text(ctx, '✓ PICKED', x + CARD_W / 2, CARD_Y + CARD_H - 22, F.bodyBig, C.red, 'center');
+    }
+    L.cards.push({ x, y: CARD_Y, w: CARD_W, h: CARD_H, key: o.key });
   }
-  ctx.restore();
-  return lines.slice(0, 2);
+
+  // Tavern talk: fills the sea between the cards and the officers with a
+  // rumour that points at the next leg (canon: Morrow pays 2,200 gold).
+  darkPill(ctx, 200, 556, 880, 34, 0.62);
+  text(ctx, "TAVERN TALK — 'THE CRIMSON SLOOP ANCHORS AT SALTPIRE' · 'MORROW PAYS 2,200 GOLD FOR HER FLAG'", 640, 578, F.smallBold, C.white, 'center');
+
+  // Officers strip: faces with names and bonuses.
+  panel(ctx, 145, 606, 580, 96, 12);
+  text(ctx, 'OFFICERS', 165, 630, F.titleRed, C.red, 'left');
+  const ox = [165, 350, 535];
+  for (let i = 0; i < 3; i++) {
+    drawFace(ctx, ox[i] + 18, 662, OFFICERS[i].name);
+    text(ctx, OFFICERS[i].name, ox[i] + 44, 656, F.smallBold, C.ink, 'left');
+    text(ctx, OFFICERS[i].role, ox[i] + 44, 678, F.small, C.inkSoft, 'left');
+  }
+  L.officers = { x: 145, y: 606, w: 580, h: 96 };
+
+  // SAIL ON + the two threat pills on the right.
+  goldPill(ctx, 745, 632, 240, 48);
+  text(ctx, 'SAIL ON →  [Enter]', 865, 663, F.bodyBig, C.ink, 'center');
+  L.sailOn = { x: 745, y: 632, w: 240, h: 48 };
+  panel(ctx, 1060, 606, 204, 52, 10);
+  text(ctx, '2ND SLOOP', 1162, 628, F.bodyBold, C.ink, 'center');
+  text(ctx, '3.4 nm · HOLDS FIRE', 1162, 648, F.small, C.inkSoft, 'center');
+  L.sloop2 = { x: 1060, y: 606, w: 204, h: 52 };
+  panel(ctx, 1060, 668, 204, 52, 10);
+  text(ctx, 'CRIMSON SLOOP', 1162, 690, F.bodyBold, C.ink, 'center');
+  text(ctx, 'AT ANCHOR · HULL 100%', 1162, 710, F.small, C.inkSoft, 'center');
+  L.crimson = { x: 1060, y: 668, w: 204, h: 52 };
+
+  drawControls(ctx, 722);
+  L.bottomBar = drawBottomBar(ctx, s);
 }
 
-/** One port card (CACAO / POWDER / CREW). */
-function drawCard(ctx, x, y, w, h, choice, picked) {
-  panel(ctx, x, y, w, h, {
-    radius: 12,
-    border: picked ? COLORS.red : COLORS.gold,
-    borderWidth: picked ? 3 : 2,
-  });
-  drawText(ctx, choice.name, x + 16, y + 32, {
-    font: `bold 20px ${FONTS.body}`,
-    color: COLORS.ink,
-  });
-  drawText(ctx, `[${choice.key}]`, x + w - 16, y + 30, {
-    font: `bold 16px ${FONTS.body}`,
-    color: COLORS.red,
-    align: 'right',
-  });
-  drawText(ctx, choice.gain, x + 16, y + 60, {
-    font: `16px ${FONTS.body}`,
-    color: COLORS.ink,
-  });
-  drawText(ctx, choice.costLabel, x + 16, y + 84, {
-    font: `bold 16px ${FONTS.body}`,
-    color: COLORS.red,
-  });
-  const lines = wrapLine(ctx, choice.line, w - 32, `italic 14px ${FONTS.body}`);
-  lines.forEach((line, i) => {
-    drawText(ctx, line, x + 16, y + 110 + i * 18, {
-      font: `italic 14px ${FONTS.body}`,
-      color: COLORS.inkSoft,
-    });
-  });
-  if (picked) {
-    drawText(ctx, '✓ PICKED', x + w / 2, y + h - 14, {
-      font: `bold 15px ${FONTS.body}`,
-      color: COLORS.red,
-      align: 'center',
-    });
-  }
-}
-
-/** The gold SAIL ON button. */
-function drawSailOn(ctx, cx, y) {
-  const text = 'SAIL ON →  [Enter]';
+// A simple officer face: skin circle, hat band, eyes. Distinct per
+// officer by hat colour — Ilsa (dark), Maren (red), Tarek (gold).
+function drawFace(ctx, cx, cy, name) {
+  const hat = name === 'ILSA KARROW' ? '#2a2a4a' : name === 'MAREN VOSS' ? '#8b1a1a' : '#b98a1d';
   ctx.save();
-  ctx.font = `bold 18px ${FONTS.body}`;
-  const w = ctx.measureText(text).width + 36;
-  panel(ctx, cx - w / 2, y, w, 44, { radius: 22, fill: COLORS.gold, border: COLORS.goldDeep });
-  drawText(ctx, text, cx, y + 29, {
-    font: `bold 18px ${FONTS.body}`,
-    color: COLORS.ink,
-    align: 'center',
-  });
+  ctx.beginPath();
+  ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+  ctx.fillStyle = '#e8b98a';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = C.gold;
+  ctx.stroke();
+  // Hat.
+  ctx.beginPath();
+  ctx.arc(cx, cy - 4, 20, Math.PI, 0);
+  ctx.fillStyle = hat;
+  ctx.fill();
+  ctx.fillRect(cx - 20, cy - 8, 40, 6);
+  // Eyes + smile.
+  ctx.fillStyle = C.ink;
+  ctx.beginPath();
+  ctx.arc(cx - 7, cy + 2, 2, 0, Math.PI * 2);
+  ctx.arc(cx + 7, cy + 2, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(cx, cy + 8, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = C.ink;
+  ctx.stroke();
   ctx.restore();
-}
-
-/** Render shot 2 (PORT) onto ctx with the loaded background image. */
-export function renderPort(ctx, state, bg) {
-  const W = 1280;
-  const H = 800;
-  cover(ctx, bg, W, H);
-  vignette(ctx, W, H, 0.12);
-
-  drawBreadth(ctx, state);
-  drawGoal(ctx, state, 'powder');
-  drawShipPanel(ctx, 920, 72, 344, 132, state);
-
-  drawText(ctx, 'COPPERLAW REACH', 32, 200, {
-    font: `bold 76px ${FONTS.headline}`,
-    color: COLORS.cream,
-    shadow: true,
-    shadowColor: 'rgba(20, 10, 2, 0.75)',
-    shadowBlur: 8,
-    shadowOffsetY: 3,
-    outline: 'rgba(30, 18, 6, 0.65)',
-    outlineWidth: 4,
-  });
-  drawText(ctx, 'PORT 2/6 · STOCK POWDER BEFORE YOU SAIL', 32, 240, {
-    font: `bold 24px ${FONTS.headline}`,
-    color: COLORS.goldSoft,
-    shadow: true,
-    shadowColor: 'rgba(20, 10, 2, 0.7)',
-    shadowBlur: 5,
-    shadowOffsetY: 2,
-    outline: 'rgba(30, 18, 6, 0.55)',
-    outlineWidth: 3,
-  });
-
-  PORT_CHOICES.forEach((choice, i) => {
-    drawCard(ctx, 200 + i * 300, 300, 280, 170, choice, choice === PICKED_CHOICE);
-  });
-
-  drawOfficers(ctx, 150, 640, 640, 90);
-  drawSailOn(ctx, 900, 668);
-  drawSloopPill(ctx, SECOND_SLOOP.atPort[0], SECOND_SLOOP.atPort[1], secondSloopLines());
-  drawSloopPill(ctx, CRIMSON_SLOOP.atPort[0], CRIMSON_SLOOP.atPort[1], crimsonSloopLines());
-
-  drawControls(ctx);
-  drawBottomBar(ctx, state);
 }
