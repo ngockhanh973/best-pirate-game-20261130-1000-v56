@@ -1,224 +1,104 @@
-// state.js — the single source of truth for TIDEWRAKE's numbers.
-// Every number the screenshots print comes from here (gold, heel, hull, wind,
-// cacao, powder, crew, ports, kills, wind-reads). The four shots and the live
-// play path share this state, so a number can never disagree with itself
-// across shots — the probe's canon checks read these exact fields.
-// The voyage is one leg (LEG 2) told in four phases: sail -> port -> battle
-// -> tally. Enter advances the leg; 1/2/3 pick; C dumps cargo; 1/2/3 board.
+// state.js — the canonical numbers of one leg and the per-shot states.
+// Every number on screen comes from here. Nothing on a HUD is invented:
+// gold, heel, wind, cacao, hull, kills and ports all follow one leg of the
+// voyage, SAIL -> PORT -> BATTLE -> TALLY, and the ledger in shot 4 adds up.
 
-import { GOODS, PRIZE_GOLD, CARGO_SOLD_GOLD, WAGE_PER_HAND, CARGO_SOLD_CRATES } from './economy.js';
-import { QUESTS, SEA_LORDS, PORTS } from './level.js';
+export const LEG = { SAIL: 1, PORT: 2, BATTLE: 3, TALLY: 4 };
 
-export const PHASES = ['sail', 'port', 'battle', 'tally'];
+export const CANON = {
+  // Gold across the four shots: 1240 -> 1060 -> 2460 -> 2860.
+  gold: { sail: 1240, port: 1060, battle: 2460, tally: 2860 },
+  // Heel: the wind heels the ship 14 deg under sail, 20 deg loaded in port,
+  // and dumping cargo brings her back to 9 deg for the battle.
+  heel: { sail: 14, port: 20, battle: 9, tally: 9 },
+  wind: { sail: 'NW', port: 'NW', battle: 'W', tally: 'W' },
+  windSpeed: { sail: 14, port: 14, battle: 18, tally: 18 },
+  cacao: { sail: 12, port: 24, battle: 18, tally: 18 },
+  hull: { sail: 100, port: 100, battle: 31, tally: 31 },
+  kills: { sail: 0, port: 0, battle: 1, tally: 1 },
+  prizes: { sail: 0, port: 0, battle: 1, tally: 1 },
+  ports: { sail: 1, port: 1, battle: 2, tally: 2 },
+  portsTotal: 6,
+  quests: 3,
+  questsTotal: 9,
+  seaLords: 1,
+  seaLordsTotal: 6,
+  isles: 2,
+  islesTotal: 12,
+  captains: 1,
+  captainsTotal: 18,
+  ballast: { sail: 44, port: 44, battle: 60, tally: 60 },
+  ballastMax: 120,
+  powder: { sail: 8, port: 8, battle: 6, tally: 6 },
+  speed: { sail: 9.2, port: 7.8, battle: 8.4, tally: 8.4 },
+  reload: { sail: 3.6, port: 3.6, battle: 4.1, tally: 4.1 },
+  ballsPerVolley: 5,
+  crewHands: 24,
+  crew: { sails: 8, guns: 10, repair: 6 },
+  // Ammo in the hold (HUD-only counts, shown on the guns line).
+  ammo: { round: 20, rum: 6, chain: 8 },
+  // The sea lord at the end of this leg and her bounty.
+  seaLord: { name: 'MORROW', index: 1, total: 6, bountyGold: 2200 },
+  // Progress of the current goal: how many sloops sunk of the one to sink.
+  goalSloops: { done: 0, total: 1 },
+  storm: { dir: 'NE', gusts: 26 },
+  // Muzzle points measured from the paintings (the cannon mouth in each bg).
+  muzzle: { sail: [367, 480], battle: [367, 507] },
+  // Where the arc ends: the range rings in shot 1, the enemy hull in shot 3.
+  arcTarget: { sail: [720, 330], battle: [1052, 548] },
+  // Damage numbers in shot 3, anchored on the enemy hull.
+  damage: { main: { value: -69, at: [1010, 500] }, extra: { value: -29, count: 2, at: [930, 465] } },
+};
 
-// The live start: the brig LANTERNDUSK leaving Copperlaw Reach, gold 1,240,
-// heel 14, hull whole, wind NW 14. This is shot 1's state.
-export function createState() {
+/** The full state of one shot, by number (1..4). */
+export function shotState(shot) {
+  const key = shot === 1 ? 'sail' : shot === 2 ? 'port' : shot === 3 ? 'battle' : 'tally';
   return {
-    phase: 'sail',
+    shot,
     leg: 2,
-    gold: 1240,
-    heel: 14,
-    hull: 100,
-    ballast: 44,
-    ballastMax: 120,
-    windDir: 'NW',
-    windKt: 14,
-    wind: 'NW 14',
-    speed: 9.2,
-    reload: 3.6,
-    kills: 0,
-    ports: 1,
-    portsTotal: 6,
-    cacao: 12,
-    powder: 8,
-    crew: 24,
-    enemyNm: 2.1,
-    enemyHull: 100,
+    legNo: 2,
+    legName: key.toUpperCase(),
+    ports: CANON.ports[key],
+    portsTotal: CANON.portsTotal,
+    quests: CANON.quests,
+    questsTotal: CANON.questsTotal,
+    seaLords: CANON.seaLords,
+    seaLordsTotal: CANON.seaLordsTotal,
+    isles: CANON.isles,
+    islesTotal: CANON.islesTotal,
+    captains: CANON.captains,
+    captainsTotal: CANON.captainsTotal,
+    prizes: CANON.prizes[key],
+    kills: CANON.kills[key],
+    gold: CANON.gold[key],
+    hull: CANON.hull[key],
+    heel: CANON.heel[key],
+    wind: CANON.wind[key],
+    windSpeed: CANON.windSpeed[key],
+    cacao: CANON.cacao[key],
+    ballast: CANON.ballast[key],
+    ballastMax: CANON.ballastMax,
+    powder: CANON.powder[key],
+    speed: CANON.speed[key],
+    reload: CANON.reload[key],
+    ballsPerVolley: CANON.ballsPerVolley,
+    crewHands: CANON.crewHands,
+    storm: CANON.storm,
+  };
+}
+
+/** A fresh live voyage: starts under sail and advances leg by leg. The
+ *  live `leg` is the scene (1..4) the game renders; `legNo` stays 2, the
+ *  leg of the voyage the breadth bar quotes. */
+export function freshVoyage() {
+  const s = shotState(1);
+  return {
+    ...s,
+    leg: 1,
     windReads: 0,
-    windReadsMax: 5,
-    picked: null,
+    fired: 0,
     dumped: false,
-    boarded: null,
-    stormGusts: 26,
-  };
-}
-
-// The staged state for a screenshot (?shot=1..4). Each is the canon moment
-// the probe checks: the same numbers the live path reaches at that point.
-export function stagedState(shot) {
-  const s = createState();
-  if (shot === 1) return s;
-  if (shot === 2) {
-    s.phase = 'port';
-    s.gold = 1060;
-    s.heel = 20;
-    s.speed = 7.8;
-    s.cacao = 24;
-    s.picked = 'CACAO';
-    s.windReads = 2;
-    s.enemyNm = 4.5;
-    return s;
-  }
-  if (shot === 3) {
-    s.phase = 'battle';
-    s.gold = 2460;
-    s.heel = 9;
-    s.hull = 31;
-    s.ballast = 60;
-    s.windDir = 'W';
-    s.windKt = 18;
-    s.wind = 'W 18';
-    s.speed = 8.4;
-    s.reload = 4.1;
-    s.kills = 1;
-    s.ports = 2;
-    s.cacao = 18;
-    s.powder = 6;
-    s.enemyHull = 42;
-    s.windReads = 3;
-    s.picked = 'CACAO';
-    s.dumped = true;
-    return s;
-  }
-  // shot 4 — the tally after the grapple.
-  s.phase = 'tally';
-  s.gold = 2860;
-  s.heel = 9;
-  s.hull = 31;
-  s.ballast = 60;
-  s.windDir = 'W';
-  s.windKt = 18;
-  s.wind = 'W 18';
-  s.speed = 8.4;
-  s.reload = 4.1;
-  s.kills = 1;
-  s.ports = 2;
-  s.cacao = 18;
-  s.powder = 6;
-  s.enemyHull = 42;
-  s.windReads = 3;
-  s.picked = 'CACAO';
-  s.dumped = true;
-  s.boarded = 'grapple';
-  return s;
-}
-
-// Enter advances the leg. Each step applies the canon transition the probe
-// checks (gold, heel, hull, wind, ports, reload, kills, enemy hull).
-export function advancePhase(s) {
-  if (s.phase === 'sail') {
-    s.phase = 'port';
-    s.gold = 1060; // the CACAO purchase is settled on making port
-    s.heel = 20;
-    s.speed = 7.8;
-    s.windReads = 2;
-    s.enemyNm = 4.5;
-    return s;
-  }
-  if (s.phase === 'port') {
-    s.phase = 'battle';
-    s.gold = 2460; // +1,400 prize for Morrow's sloop
-    s.hull = 31; // the broadside cost us 69 hull
-    s.windDir = 'W';
-    s.windKt = 18;
-    s.wind = 'W 18';
-    s.ports = 2;
-    s.reload = 4.1;
-    s.kills = 1;
-    s.enemyHull = 42; // our -29 x2 brought her to 42%
-    s.powder = 6; // the battle burned two kegs
-    s.windReads = 3;
-    return s;
-  }
-  if (s.phase === 'battle') {
-    s.phase = 'tally';
-    s.gold = 2860; // the ledger settles: 1240 - 180 + 1400 + 640 - 240
-    return s;
-  }
-  return s; // tally is the end; Enter does nothing there
-}
-
-// Keys 1/2/3 in port pick a good. Key 1 is CACAO (the canon pick): the crates
-// come aboard (12 -> 24) and the card is marked picked. Gold already settled.
-export function pickCargo(s, key) {
-  if (s.phase !== 'port') return s;
-  const good = key === '1' ? GOODS.CACAO : key === '2' ? GOODS.POWDER : key === '3' ? GOODS.CREW : null;
-  if (!good) return s;
-  s.picked = good.key;
-  if (good.key === 'CACAO') s.cacao = 24;
-  if (good.key === 'POWDER') {
-    s.powder = 16;
-    s.reload = 1.6;
-    s.heel = 17;
-  }
-  if (good.key === 'CREW') {
-    s.crew = 30;
-    s.reload = 2.6;
-    s.speed = 9.8;
-  }
-  return s;
-}
-
-// C dumps cargo mid-battle: six crates overboard, the brig levels out
-// (heel 20 -> 9), ballast re-trims (44 -> 60), speed recovers (7.8 -> 8.4).
-export function dumpCargo(s) {
-  if (s.phase !== 'battle' || s.dumped) return s;
-  s.dumped = true;
-  s.heel = 9;
-  s.ballast = 60;
-  s.cacao = 18;
-  s.speed = 8.4;
-  return s;
-}
-
-// Keys 1/2/3 in battle answer BOARD HER?: grapple, fire, or let her go.
-export function board(s, key) {
-  if (s.phase !== 'battle') return s;
-  if (key === '1') s.boarded = 'grapple';
-  else if (key === '2') s.boarded = 'fire';
-  else if (key === '3') s.boarded = 'letgo';
-  return s;
-}
-
-// The tally ledger. Every line is computed from the canon numbers, and the
-// Ok flags are the probe's checks: the ledger must add to 2,860 exactly.
-export function computeLedger(s) {
-  const start = 1240;
-  const cacaoCost = -GOODS.CACAO.price; // -180
-  const prize = PRIZE_GOLD; // +1400
-  const cargo = CARGO_SOLD_GOLD; // +640 for 18 crates
-  const wages = -s.crew * WAGE_PER_HAND; // -240 for 24 hands
-  const final = start + cacaoCost + prize + cargo + wages;
-  return {
-    start,
-    cacaoCost,
-    prize,
-    cargo,
-    cargoCrates: CARGO_SOLD_CRATES,
-    wages,
-    hands: s.crew,
-    final,
-    finalGold: final,
-    prizeOk: prize === 1400,
-    cargoOk: cargo === 640,
-    wageOk: wages === -240,
-    finalOk: final === 2860,
-    netOk: start + cacaoCost + prize + cargo + wages === 2860,
-  };
-}
-
-// Breadth counters for the top bar (all from the level data, never invented).
-export function breadth(s) {
-  return {
-    leg: s.leg,
-    ports: s.ports,
-    portsTotal: PORTS.length,
-    quests: QUESTS.filter((q) => q.done).length,
-    questsTotal: QUESTS.length,
-    lords: SEA_LORDS.filter((l) => l.defeated).length,
-    lordsTotal: SEA_LORDS.length,
-    prizes: SEA_LORDS.filter((l) => l.defeated).length,
-    kills: s.kills,
+    picked: null,
+    best: null,
   };
 }

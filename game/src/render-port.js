@@ -1,89 +1,139 @@
-// render-port.js — shot 2: the port (COPPERLAW REACH).
-// The painting carries the harbour and the docked galleon. The code adds
-// ONLY the HUD and the decisions — never a flat miniShip (the user circled
-// it and it is GONE), never a flat sloop. The 2ND SLOOP and the CRIMSON
-// SLOOP are TEXT pills in the harbour water, never boats. The CACAO count
-// is 24 EVERYWHERE in this shot (after the purchase) — the ship panel, the
-// bottom bar, the cards. No pill says 12.
+// render-port.js — shot 2, in port. The PICK 1 OF 3: three lots on the
+// table, the officers below, and the two enemy sloops reduced to pills on
+// the harbour water. No code ship anywhere: the port is the painting, the
+// game only lays its panels over it.
 
-import { drawSecondSloopPill, drawCrimsonPill } from './sloop.js';
-import { drawShipPanel } from './panels.js';
-import { newLayout, drawHeadline, drawCommonHud, drawGoldPill } from './hud.js';
-import { drawPortCards } from './decisions.js';
-import { drawPortrait } from './portrait.js';
-import { OFFICERS } from './level.js';
+import { COLORS, FONTS, panel, drawText } from './theme.js';
+import { PORT_CHOICES, PICKED_CHOICE } from './decisions.js';
+import { drawShipPanel, drawOfficers, drawSloopPill } from './panels.js';
+import { SECOND_SLOOP, CRIMSON_SLOOP, secondSloopLines, crimsonSloopLines } from './sloop.js';
+import { drawBreadth, drawGoal, drawBottomBar, drawControls } from './hud.js';
+import { vignette } from './sea.js';
 
-// The officers strip: three portraits + names + roles, in a parchment
-// panel. Returns the strip's box (the probe reads layout.officers).
-function drawOfficersStrip(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(245, 233, 200, 0.94)';
-  ctx.strokeStyle = '#D9A441';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 14);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#A63A2E';
-  ctx.font = '900 15px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('OFFICERS', x + 14, y + 10);
-  OFFICERS.forEach((o, i) => {
-    const ox = x + 120 + i * 170;
-    drawPortrait(ctx, o.face, ox, y + 48, 22);
-    ctx.fillStyle = '#241608';
-    ctx.font = '900 14px Georgia, serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(o.name, ox + 30, y + 34);
-    ctx.fillStyle = '#5A3A22';
-    ctx.font = '700 12px Georgia, serif';
-    ctx.fillText(o.role, ox + 30, y + 54);
-  });
-  ctx.restore();
-  return { x, y, w, h };
+/** Draw an image to cover the whole canvas (centre-cropped, no stretch). */
+function cover(ctx, img, w, h) {
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-// Draw the port scene. `assets.port` is the painted harbour.
-// Returns the layout (the probe reads it). No miniShip, no flat sloop.
-export function renderPort(ctx, state, assets, feel) {
-  const layout = newLayout();
-  // 1. The sky-sea gradient, then the painting (cover-fit, centred).
-  const sky = ctx.createLinearGradient(0, 0, 0, 800);
-  sky.addColorStop(0, '#16324A');
-  sky.addColorStop(0.42, '#E8873A');
-  sky.addColorStop(0.55, '#0E2E38');
-  sky.addColorStop(1, '#0A2530');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1280, 800);
-  const img = assets.port;
-  const scale = Math.max(1280 / img.width, 800 / img.height);
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  ctx.drawImage(img, (1280 - dw) / 2, (800 - dh) / 2, dw, dh);
-  // 2. The headline: the port's name + the stock-up goal.
-  layout.headline = drawHeadline(ctx, 'COPPERLAW REACH', 'PORT 2/6 · STOCK POWDER BEFORE YOU SAIL', 36, 96);
-  // 3. The ship panel (top-right): CACAO 24 — the AFTER-purchase count,
-  // the same 24 the cards and the bottom bar imply. Never 12 here.
-  layout.shipPanel = drawShipPanel(ctx, state, 940, 96);
-  // 4. The three cargo cards (centre): CACAO / POWDER / CREW.
-  layout.cards = drawPortCards(ctx, state, 180, 280, 920, 150);
-  // 5. The officers strip (bottom, left of the SAIL ON button).
-  layout.officers = drawOfficersStrip(ctx, 180, 620, 620, 90);
-  // 6. The SAIL ON button (bottom-centre-right, gold — clear of the
-  // officers strip, which ends at x=800).
-  layout.sailOn = drawGoldPill(ctx, 'SAIL ON →  [Enter]', 920, 660);
-  // 7. The two sloops as TEXT pills in the harbour water (right side),
-  // never boats, never in the sky. The 2ND SLOOP pill is layout.sloop2.
-  layout.sloop2 = drawSecondSloopPill(ctx, 1140, 590);
-  layout.crimson = drawCrimsonPill(ctx, 1140, 680);
-  // 8. The common frame (breadth, goal, bottom, control). The bottom
-  // bar's text carries HEEL 20 (the probe reads it).
-  const common = drawCommonHud(ctx, state);
-  layout.breadth = common.breadth;
-  layout.goal = common.goal;
-  layout.bottomBar = common.bottomBar;
-  layout.control = common.control;
-  layout.camera = { x: 640, y: 400 };
-  return layout;
+/** Word-wrap a line to a max width, returning up to two lines. */
+function wrapLine(ctx, text, maxW, font) {
+  ctx.save();
+  ctx.font = font;
+  const words = text.split(' ');
+  const lines = [''];
+  for (const word of words) {
+    const trial = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+    if (ctx.measureText(trial).width <= maxW || lines[lines.length - 1] === '') {
+      lines[lines.length - 1] = trial;
+    } else if (lines.length < 2) {
+      lines.push(word);
+    } else {
+      lines[1] += ` ${word}`;
+    }
+  }
+  ctx.restore();
+  return lines.slice(0, 2);
+}
+
+/** One port card (CACAO / POWDER / CREW). */
+function drawCard(ctx, x, y, w, h, choice, picked) {
+  panel(ctx, x, y, w, h, {
+    radius: 12,
+    border: picked ? COLORS.red : COLORS.gold,
+    borderWidth: picked ? 3 : 2,
+  });
+  drawText(ctx, choice.name, x + 16, y + 32, {
+    font: `bold 20px ${FONTS.body}`,
+    color: COLORS.ink,
+  });
+  drawText(ctx, `[${choice.key}]`, x + w - 16, y + 30, {
+    font: `bold 16px ${FONTS.body}`,
+    color: COLORS.red,
+    align: 'right',
+  });
+  drawText(ctx, choice.gain, x + 16, y + 60, {
+    font: `16px ${FONTS.body}`,
+    color: COLORS.ink,
+  });
+  drawText(ctx, choice.costLabel, x + 16, y + 84, {
+    font: `bold 16px ${FONTS.body}`,
+    color: COLORS.red,
+  });
+  const lines = wrapLine(ctx, choice.line, w - 32, `italic 14px ${FONTS.body}`);
+  lines.forEach((line, i) => {
+    drawText(ctx, line, x + 16, y + 110 + i * 18, {
+      font: `italic 14px ${FONTS.body}`,
+      color: COLORS.inkSoft,
+    });
+  });
+  if (picked) {
+    drawText(ctx, '✓ PICKED', x + w / 2, y + h - 14, {
+      font: `bold 15px ${FONTS.body}`,
+      color: COLORS.red,
+      align: 'center',
+    });
+  }
+}
+
+/** The gold SAIL ON button. */
+function drawSailOn(ctx, cx, y) {
+  const text = 'SAIL ON →  [Enter]';
+  ctx.save();
+  ctx.font = `bold 18px ${FONTS.body}`;
+  const w = ctx.measureText(text).width + 36;
+  panel(ctx, cx - w / 2, y, w, 44, { radius: 22, fill: COLORS.gold, border: COLORS.goldDeep });
+  drawText(ctx, text, cx, y + 29, {
+    font: `bold 18px ${FONTS.body}`,
+    color: COLORS.ink,
+    align: 'center',
+  });
+  ctx.restore();
+}
+
+/** Render shot 2 (PORT) onto ctx with the loaded background image. */
+export function renderPort(ctx, state, bg) {
+  const W = 1280;
+  const H = 800;
+  cover(ctx, bg, W, H);
+  vignette(ctx, W, H, 0.12);
+
+  drawBreadth(ctx, state);
+  drawGoal(ctx, state, 'powder');
+  drawShipPanel(ctx, 920, 72, 344, 132, state);
+
+  drawText(ctx, 'COPPERLAW REACH', 32, 200, {
+    font: `bold 76px ${FONTS.headline}`,
+    color: COLORS.cream,
+    shadow: true,
+    shadowColor: 'rgba(20, 10, 2, 0.75)',
+    shadowBlur: 8,
+    shadowOffsetY: 3,
+    outline: 'rgba(30, 18, 6, 0.65)',
+    outlineWidth: 4,
+  });
+  drawText(ctx, 'PORT 2/6 · STOCK POWDER BEFORE YOU SAIL', 32, 240, {
+    font: `bold 24px ${FONTS.headline}`,
+    color: COLORS.goldSoft,
+    shadow: true,
+    shadowColor: 'rgba(20, 10, 2, 0.7)',
+    shadowBlur: 5,
+    shadowOffsetY: 2,
+    outline: 'rgba(30, 18, 6, 0.55)',
+    outlineWidth: 3,
+  });
+
+  PORT_CHOICES.forEach((choice, i) => {
+    drawCard(ctx, 200 + i * 300, 300, 280, 170, choice, choice === PICKED_CHOICE);
+  });
+
+  drawOfficers(ctx, 150, 640, 640, 90);
+  drawSailOn(ctx, 900, 668);
+  drawSloopPill(ctx, SECOND_SLOOP.atPort[0], SECOND_SLOOP.atPort[1], secondSloopLines());
+  drawSloopPill(ctx, CRIMSON_SLOOP.atPort[0], CRIMSON_SLOOP.atPort[1], crimsonSloopLines());
+
+  drawControls(ctx);
+  drawBottomBar(ctx, state);
 }

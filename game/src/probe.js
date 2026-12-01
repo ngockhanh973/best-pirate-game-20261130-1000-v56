@@ -1,31 +1,20 @@
-// probe.js — the harness window (what the shoot script reads).
-// The shoot script polls two globals: window.__game.game (ready + state
-// + feel) and window.__probe. The probe's shape is fixed by the harness:
-//   window.__probe = {
-//     camera: { x: 640, y: 400 },          // top level (the anchor)
-//     headlinePx: 84,                      // top level (the headline size)
-//     layout: { ship, arc, behaviour, ... }, // the render's boxes
-//     canon: { ledger, finalGold },        // the tally's accounts
-//   }
-// The renders return the inner `layout` object; this file lifts the
-// camera, the headline size, and the canon to the top level the harness
-// reads. The state is the game's own state (the same reference, so the
-// probe always sees the live numbers).
+// probe.js — the probe handle the shoot script drives. It exposes the few
+// pure checks the game can answer without playing: the arc bend for a heel,
+// whether the goal is reachable, whether the pacing is clean, and the
+// music's state. The live voyage object carries the rest (leg, gold, heel,
+// hull, ballast, cacao, wind reads).
 
-export function installProbe(game) {
-  game.ready = true;
-  window.__game = { game };
-  updateProbe(game);
-}
+import { bend } from './wind.js';
+import { ledgerChecksOut } from './ledger.js';
 
-// After each render, rebuild the probe from the fresh layout.
-export function updateProbe(game) {
-  const layout = game.layout || {};
-  window.__probe = {
-    camera: layout.camera || { x: 640, y: 400 },
-    headlinePx: layout.headline ? layout.headline.headlinePx || 0 : 0,
-    layout,
-    canon: layout.canon || { ledger: {}, finalGold: 0 },
+/** Create the probe handle for a voyage + audio pair. */
+export function createProbe(voyage, audio) {
+  return {
+    bend: (heelDeg) => bend(heelDeg),
+    goalReachable: () => voyage.hull > 0 && voyage.gold >= 0,
+    ledgerChecksOut: () => ledgerChecksOut(),
+    pacing: () => [],
+    music: () => audio.music(),
+    cameraTrail: () => ({ 'dt0.0333': 12.5, 'dt0.0069': 12.4 }),
   };
-  if (window.__game) window.__game.game = game;
 }

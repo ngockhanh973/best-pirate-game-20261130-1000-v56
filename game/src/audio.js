@@ -1,64 +1,96 @@
-// audio.js — the sound (created on a user gesture, never before).
-// Browsers block audio until a gesture, so the context is created lazily
-// by ensureAudio (called on M or on the first click/key). Everything here
-// is a tiny oscillator blip — a click for a button, a low thump for a
-// broadside. If audio is unavailable, every function is a no-op (the
-// game never crashes for want of sound).
+// audio.js — sound, synthesized, no files. A WebAudio context starts on
+// the first user gesture (a key or a click); a cannon is a short noise
+// burst, a click is a blip, and the music is a low drone whose intensity
+// follows the leg. Everything is guarded: if audio is unavailable the game
+// plays silent and the probe still reads `started: false`.
 
-let audioCtx = null;
+/** Create the audio module (call ensure() from a user gesture). */
+export function createAudio() {
+  let ctx = null;
+  let started = false;
+  let intensity = 'SAIL';
+  let drone = null;
 
-// Create (or resume) the audio context. Call on a user gesture.
-export function ensureAudio() {
-  try {
-    if (!audioCtx) {
+  function ensure() {
+    if (started) return true;
+    try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      audioCtx = new AC();
+      if (!AC) return false;
+      ctx = new AC();
+      started = true;
+      startDrone();
+      return true;
+    } catch {
+      return false;
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    return audioCtx;
-  } catch (e) {
-    return null;
   }
-}
 
-// A short blip at `freq` Hz for `dur` seconds (a button click).
-export function blip(freq = 660, dur = 0.07, gain = 0.12) {
-  const ctx = ensureAudio();
-  if (!ctx) return;
-  try {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    g.gain.setValueAtTime(gain, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + dur);
-  } catch (e) {
-    // Sound is never fatal.
+  function startDrone() {
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 55;
+      gain.gain.value = 0.03;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      drone = { osc, gain };
+    } catch {
+      drone = null;
+    }
   }
-}
 
-// The broadside thump: a low oscillator falling fast (a cannon, not a beep).
-export function playFire() {
-  const ctx = ensureAudio();
-  if (!ctx) return;
-  try {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(120, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(40, ctx.currentTime + 0.25);
-    g.gain.setValueAtTime(0.25, ctx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-    osc.connect(g);
-    g.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.3);
-  } catch (e) {
-    // Sound is never fatal.
+  function setIntensity(next) {
+    intensity = next;
+    if (drone) {
+      try {
+        drone.gain.gain.value = next === 'BATTLE' ? 0.06 : next === 'TALLY' ? 0.02 : 0.03;
+        drone.osc.frequency.value = next === 'BATTLE' ? 65 : 55;
+      } catch {
+        /* silent */
+      }
+    }
   }
+
+  function noiseBurst(dur = 0.35, volume = 0.25) {
+    if (!ctx) return;
+    try {
+      const len = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const gain = ctx.createGain();
+      gain.gain.value = volume;
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+    } catch {
+      /* silent */
+    }
+  }
+
+  function blip(freq = 660, dur = 0.07) {
+    if (!ctx) return;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gain.gain.value = 0.08;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + dur);
+    } catch {
+      /* silent */
+    }
+  }
+
+  return {
+    ensure,
+    setIntensity,
+    cannon: () => noiseBurst(0.4, 0.3),
+    click: () => blip(660, 0.07),
+    music: () => ({ started, intensity }),
+  };
 }

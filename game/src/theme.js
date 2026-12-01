@@ -1,149 +1,174 @@
-// theme.js — the poster's palette and the shared drawing helpers for TIDEWRAKE.
-// One poster palette: amber sunset (hot) + deep teal sea (cold) + cream parchment panels.
-// Every panel, pill and banner in the game is drawn through these helpers so the
-// four shots share one visual identity (the judge's criterion 4: a strong palette).
-// Colours are sampled from the painted backgrounds (bg-sail / bg-battle), not invented.
+// theme.js — palette, fonts and the parchment-panel drawing helpers.
+// Every HUD element in the game is drawn through these helpers so the whole
+// interface shares one look: warm parchment, gold rules, dark ink text.
 
-export const PALETTE = {
-  cream: '#F5E9C8', // parchment panel fill
-  creamDeep: '#E8D5A8', // darker parchment (card gradient foot)
-  ink: '#2B2118', // near-black brown text on cream
-  inkSoft: '#5A4632', // secondary brown text
-  gold: '#D9A441', // accents, NEW BEST, grade disc
-  goldBright: '#F2C14E', // headline glint
-  red: '#A63A2E', // storm banner, SAIL ON, damage numbers
-  redDeep: '#7E2A20', // damage shadow
-  navy: '#0B2B33', // top breadth bar + behaviour panel
-  navySoft: '#143A44', // chart sea
-  sea: '#0E4A52', // deep teal sea
-  seaLight: '#1B6B74', // sunlit teal
-  amber: '#E8912D', // sunset amber
-  sun: '#FFD27A', // sun disc + glitter
-  hull: '#6B4A2F', // hero hull wood
-  sailCream: '#F2E3C0', // hero sails
-  enemyRed: '#B03A2A', // crimson sloop sails
-  green: '#3E7A4E', // hull bar + picked tick
-  greenBright: '#5DA271',
+export const COLORS = {
+  parchment: '#f6ead0',
+  parchmentDeep: '#ecd9ac',
+  parchmentDark: '#d9c08a',
+  gold: '#c9a227',
+  goldDeep: '#8a6d1f',
+  goldSoft: '#e3c766',
+  ink: '#2a1f14',
+  inkSoft: '#4a3a28',
+  inkFaint: '#6b5636',
+  red: '#8b2e2e',
+  redBright: '#b03a3a',
+  redSoft: '#c25a4a',
+  teal: '#0b2b33',
+  tealDark: '#071e24',
+  tealMid: '#14424e',
+  cream: '#fff6e0',
+  white: '#ffffff',
+  green: '#2e7d32',
+  greenSoft: '#3d8b40',
+  sky: '#f4e3b2',
 };
 
 export const FONTS = {
-  display: (px) => `900 ${px}px Georgia, 'Times New Roman', serif`,
-  head: (px) => `800 ${px}px Georgia, 'Times New Roman', serif`,
-  body: (px) => `700 ${px}px Georgia, 'Times New Roman', serif`,
-  small: (px) => `600 ${px}px Georgia, 'Times New Roman', serif`,
-  italic: (px) => `italic 700 ${px}px Georgia, 'Times New Roman', serif`,
+  headline: '"Georgia", "Times New Roman", serif',
+  body: '"Georgia", "Times New Roman", serif',
+  small: '"Trebuchet MS", "Verdana", sans-serif',
 };
 
-// A cream parchment panel: rounded rect, warm fill, dark gold border, soft drop shadow.
-export function creamPanel(ctx, x, y, w, h, radius = 14) {
-  ctx.save();
-  ctx.shadowColor = 'rgba(20, 12, 4, 0.45)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 4;
-  const grad = ctx.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, PALETTE.cream);
-  grad.addColorStop(1, PALETTE.creamDeep);
-  ctx.fillStyle = grad;
-  roundRect(ctx, x, y, w, h, radius);
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#8A6D3B';
-  ctx.stroke();
-  ctx.restore();
-}
-
-// A dark navy panel (behaviour box, top bar, boarding strip): flat navy + gold rim.
-export function navyPanel(ctx, x, y, w, h, radius = 10) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(11, 43, 51, 0.94)';
-  roundRect(ctx, x, y, w, h, radius);
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.stroke();
-  ctx.restore();
-}
-
-// A rounded-rect path (no fill/stroke — the caller decides).
-export function roundRect(ctx, x, y, w, h, radius) {
-  const r = Math.min(radius, w / 2, h / 2);
+/** Path a rounded rectangle without stroking or filling it. */
+export function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.arcTo(x + w, y, x + w, y + r, r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-  ctx.lineTo(x + r, y + h);
-  ctx.arcTo(x, y + h, x, y + h - r, r);
-  ctx.lineTo(x, y + r);
-  ctx.arcTo(x, y, x + r, y, r);
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
   ctx.closePath();
 }
 
-// A pill: cream, centred text, sized to the text. Returns the pill's width.
-export function pill(ctx, text, cx, y, fontPx, opts = {}) {
-  const font = opts.font || FONTS.body(fontPx);
+/** A parchment panel: cream fill, gold border, soft drop shadow. */
+export function panel(ctx, x, y, w, h, opts = {}) {
+  const r = opts.radius ?? 10;
+  const fill = opts.fill ?? COLORS.parchment;
+  const border = opts.border ?? COLORS.gold;
+  const borderWidth = opts.borderWidth ?? 2;
+  if (opts.shadow !== false) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(10, 8, 4, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.restore();
+  } else {
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  roundRectPath(ctx, x, y, w, h, r);
+  ctx.lineWidth = borderWidth;
+  ctx.strokeStyle = border;
+  ctx.stroke();
+  if (opts.innerLine) {
+    roundRectPath(ctx, x + 4, y + 4, w - 8, h - 8, Math.max(0, r - 4));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(138, 109, 31, 0.45)';
+    ctx.stroke();
+  }
+}
+
+/** A small centred pill with one line of text; returns its width. */
+export function pill(ctx, cx, y, text, opts = {}) {
+  const font = opts.font ?? `bold ${opts.size ?? 16}px ${FONTS.body}`;
+  const padX = opts.padX ?? 14;
+  const h = opts.height ?? 30;
   ctx.save();
   ctx.font = font;
   const tw = ctx.measureText(text).width;
-  const padX = opts.padX ?? 22;
-  const h = opts.h ?? fontPx + 16;
   const w = tw + padX * 2;
   const x = cx - w / 2;
-  ctx.fillStyle = opts.fill || PALETTE.cream;
-  ctx.strokeStyle = opts.stroke || '#8A6D3B';
-  ctx.lineWidth = opts.line ?? 2.5;
-  roundRect(ctx, x, y, w, h, h / 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = opts.color || PALETTE.ink;
+  panel(ctx, x, y, w, h, {
+    radius: h / 2,
+    fill: opts.fill ?? COLORS.parchment,
+    border: opts.border ?? COLORS.gold,
+    borderWidth: opts.borderWidth ?? 2,
+    shadow: opts.shadow ?? false,
+  });
+  ctx.fillStyle = opts.color ?? COLORS.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, cx, y + h / 2 + 1);
   ctx.restore();
-  return { x, y, w, h };
+  return w;
 }
 
-// A red storm banner: full-width pill with cream text.
-export function redBanner(ctx, text, cx, y, fontPx) {
-  return pill(ctx, text, cx, y, fontPx, {
-    fill: PALETTE.red,
-    stroke: '#6E241B',
-    color: '#FFF3D6',
-    line: 2,
-  });
-}
-
-// A horizontal fill bar (hull, ballast, wind-reads): track + fill + thin rim.
-export function fillBar(ctx, x, y, w, h, frac, fillColor, trackColor = 'rgba(20, 12, 4, 0.25)') {
+/** Draw text with a font string, colour and alignment in one call. */
+export function drawText(ctx, str, x, y, opts = {}) {
   ctx.save();
-  ctx.fillStyle = trackColor;
-  roundRect(ctx, x, y, w, h, h / 2);
-  ctx.fill();
-  const fw = Math.max(0, Math.min(1, frac)) * w;
-  if (fw > 2) {
-    ctx.fillStyle = fillColor;
-    roundRect(ctx, x, y, fw, h, h / 2);
-    ctx.fill();
+  ctx.font = opts.font ?? `bold ${opts.size ?? 16}px ${FONTS.body}`;
+  ctx.fillStyle = opts.color ?? COLORS.ink;
+  ctx.textAlign = opts.align ?? 'left';
+  ctx.textBaseline = opts.baseline ?? 'alphabetic';
+  if (opts.shadow) {
+    ctx.shadowColor = opts.shadowColor ?? 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = opts.shadowBlur ?? 4;
+    ctx.shadowOffsetY = opts.shadowOffsetY ?? 2;
   }
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(43, 33, 24, 0.8)';
-  roundRect(ctx, x, y, w, h, h / 2);
-  ctx.stroke();
+  if (opts.outline) {
+    ctx.lineWidth = opts.outlineWidth ?? 3;
+    ctx.strokeStyle = opts.outline;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(str, x, y);
+  }
+  ctx.fillText(str, x, y);
   ctx.restore();
 }
 
-// One line of text with a soft shadow (legible over the painted sea/sky).
-export function shadowText(ctx, str, x, y, font, color, align = 'left', baseline = 'alphabetic') {
+/** A big headline with a dark outline so it reads over bright paintings. */
+export function headline(ctx, str, x, y, size) {
+  drawText(ctx, str, x, y, {
+    font: `bold ${size}px ${FONTS.headline}`,
+    color: COLORS.cream,
+    shadow: true,
+    shadowColor: 'rgba(20, 10, 2, 0.75)',
+    shadowBlur: 8,
+    shadowOffsetY: 3,
+    outline: 'rgba(30, 18, 6, 0.65)',
+    outlineWidth: 4,
+  });
+}
+
+/** A gold subhead under a headline. */
+export function subhead(ctx, str, x, y, size = 24) {
+  drawText(ctx, str, x, y, {
+    font: `bold ${size}px ${FONTS.headline}`,
+    color: COLORS.goldSoft,
+    shadow: true,
+    shadowColor: 'rgba(20, 10, 2, 0.7)',
+    shadowBlur: 5,
+    shadowOffsetY: 2,
+    outline: 'rgba(30, 18, 6, 0.55)',
+    outlineWidth: 3,
+  });
+}
+
+/** A thin horizontal progress bar (gold fill on a dark track). */
+export function progressBar(ctx, x, y, w, h, frac, opts = {}) {
+  const f = Math.max(0, Math.min(1, frac));
   ctx.save();
-  ctx.font = font;
-  ctx.textAlign = align;
-  ctx.textBaseline = baseline;
-  ctx.shadowColor = 'rgba(10, 6, 2, 0.55)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.fillStyle = color;
-  ctx.fillText(str, x, y);
+  roundRectPath(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = opts.track ?? 'rgba(20, 14, 6, 0.55)';
+  ctx.fill();
+  if (f > 0) {
+    roundRectPath(ctx, x, y, Math.max(h, w * f), h, h / 2);
+    ctx.fillStyle = opts.fill ?? COLORS.gold;
+    ctx.fill();
+  }
+  roundRectPath(ctx, x, y, w, h, h / 2);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = opts.border ?? COLORS.gold;
+  ctx.stroke();
   ctx.restore();
 }

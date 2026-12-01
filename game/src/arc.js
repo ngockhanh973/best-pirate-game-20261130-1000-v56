@@ -1,99 +1,89 @@
-// arc.js — the cannon arc, drawn as a HAND-DRAWN dotted route line.
-// kiencx's trajectories are dotted routes on a chart, not flat vector
-// arcs with black iron balls. A solid gold curve with black balls reads as
-// a diagram pasted on a painting; a dotted line reads as a captain's inked
-// course. So the arc is ONE dotted line (round gold dots, hand-drawn
-// spacing) from the painted muzzle ACROSS to the target — never vertical,
-// never two arcs. The volley's balls ride it as slightly larger gold dots
-// in the same dotted language (never black iron). The rings mark the aim
-// point: over the sun in the sail (the heel bends it and it MISSES), on
-// the enemy in the battle (it HITS).
+// arc.js — the cannon arc. One dotted line of gold, hand-drawn in spirit:
+// small gold dots along a quadratic curve, no solid stroke, no black balls
+// (the black balls in the paintings are painted into the backgrounds).
+// The arc bends with the heel — the higher the heel, the more the curve
+// lifts — and it carries one small label pill on the curve itself.
 
-export function arcControl(muzzle, target, lift) {
-  const mx = (muzzle[0] + target[0]) / 2;
-  const my = Math.min(muzzle[1], target[1]) - lift;
-  return [mx, my];
-}
+import { COLORS, FONTS, pill } from './theme.js';
+import { bend } from './wind.js';
 
-// The Bezier point at parameter t (0 = muzzle, 1 = target).
-export function arcPoint(muzzle, control, target, t) {
+const DOT_R = 4.5;
+const DOT_GAP = 22;
+
+/** Point on a quadratic bezier at t. */
+export function quadPoint(p0, p1, p2, t) {
   const u = 1 - t;
   return [
-    u * u * muzzle[0] + 2 * u * t * control[0] + t * t * target[0],
-    u * u * muzzle[1] + 2 * u * t * control[1] + t * t * target[1],
+    u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+    u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1],
   ];
 }
 
-// The target rings: two thin concentric circles at the arc's end (the aim
-// point). Subtle — the enemy (battle) or the sun (sail) is the real mark.
-export function drawRings(ctx, target, color = '#F2C14E') {
+/** The control point of the arc: lifted above the chord by the heel bend. */
+export function arcControl(from, to, heelDeg) {
+  const mx = (from[0] + to[0]) / 2;
+  const my = (from[1] + to[1]) / 2;
+  return [mx, my - 90 - bend(heelDeg)];
+}
+
+/**
+ * Draw the dotted arc from `from` to `to` for a heel of `heelDeg`.
+ * Returns the sampled points (for label placement). The arc is one line of
+ * gold dots; a slightly larger ring marks the far end (the aim point).
+ */
+export function drawArc(ctx, from, to, heelDeg, opts = {}) {
+  const ctrl = arcControl(from, to, heelDeg);
+  const pts = [];
+  const steps = 60;
+  for (let i = 0; i <= steps; i++) pts.push(quadPoint(from, ctrl, to, i / steps));
+  // Length along the polyline, for even dot spacing.
+  let total = 0;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    cum.push(total);
+  }
   ctx.save();
-  ctx.strokeStyle = color;
+  ctx.fillStyle = opts.dotColor ?? COLORS.goldSoft;
+  ctx.strokeStyle = 'rgba(30, 18, 6, 0.5)';
+  ctx.lineWidth = 1;
+  let next = DOT_GAP / 2;
+  for (let i = 0; i < pts.length; i++) {
+    if (cum[i] >= next) {
+      ctx.beginPath();
+      ctx.arc(pts[i][0], pts[i][1], DOT_R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      next += DOT_GAP;
+    }
+  }
+  // Aim ring at the far end.
+  const end = pts[pts.length - 1];
+  ctx.beginPath();
+  ctx.arc(end[0], end[1], 13, 0, Math.PI * 2);
+  ctx.strokeStyle = COLORS.goldSoft;
   ctx.lineWidth = 2.5;
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  ctx.arc(target[0], target[1], 26, 0, Math.PI * 2);
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(target[0], target[1], 12, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(target[0], target[1], 4, 0, Math.PI * 2);
+  ctx.arc(end[0], end[1], 4, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.goldSoft;
   ctx.fill();
   ctx.restore();
+  return pts;
 }
 
-// Draw ONE dotted arc: the hand-drawn route, the rings, and the balls as
-// gold dots riding it. `balls` are the feel shots ({t}); only t >= 0 are
-// out of the barrel. Returns the curve for the probe.
-export function drawArc(ctx, muzzle, target, lift, balls, opts = {}) {
-  const control = arcControl(muzzle, target, lift);
-  const color = opts.color || '#E8C25A';
-  ctx.save();
-  // The dotted route: round gold dots, hand-drawn spacing — a captain's
-  // inked course, not a vector curve. Dash [1, 14] + round caps = dots.
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 7;
-  ctx.lineCap = 'round';
-  ctx.setLineDash([1, 14]);
-  ctx.beginPath();
-  ctx.moveTo(muzzle[0], muzzle[1]);
-  ctx.quadraticCurveTo(control[0], control[1], target[0], target[1]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  // The rings at the end.
-  drawRings(ctx, target, opts.ringColor || color);
-  // The balls: gold dots in the same dotted language (never black iron),
-  // spread along the arc by their t — the volley IS the dotted line.
-  for (const b of balls) {
-    if (b.t < 0 || b.t > 1) continue;
-    const [bx, by] = arcPoint(muzzle, control, target, b.t);
-    ctx.fillStyle = '#F2C14E';
-    ctx.beginPath();
-    ctx.arc(bx, by, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(245, 233, 200, 0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-  ctx.restore();
-  return { muzzle, control, target };
+/** A small label pill sitting on the arc at fraction t (lifted above it). */
+export function arcLabel(ctx, pts, t, text, opts = {}) {
+  const i = Math.max(0, Math.min(pts.length - 1, Math.round(t * (pts.length - 1))));
+  const p = pts[i];
+  const cx = p[0] + (opts.dx ?? 0);
+  const y = p[1] - 34 + (opts.dy ?? 0);
+  pill(ctx, cx, y, text, {
+    size: opts.size ?? 15,
+    height: 26,
+    fill: opts.fill ?? COLORS.parchment,
+    border: opts.border ?? COLORS.gold,
+    color: opts.color ?? COLORS.ink,
+  });
+  return [cx, y];
 }
-
-// The sail's arc: from the painted muzzle ACROSS to the rings over the sun.
-// Horizontal run 353, rise 150 — a diagonal broadside, never vertical.
-// The heel bends it, so it misses (the pill says so).
-export const SAIL_ARC = {
-  muzzle: [367, 480],
-  target: [720, 330],
-  lift: 150,
-};
-
-// The battle's arc: ONE dotted arc, the fired shot, from the painted
-// muzzle ACROSS to the enemy's hull. Horizontal run ~680, nearly level.
-export const BATTLE_ARC = {
-  muzzle: [367, 507],
-  target: [1052, 548],
-  lift: 130,
-};

@@ -1,52 +1,120 @@
-// render-tally.js — shot 4: the tally (LEG 2, counted).
-// The painting carries the harbour at dusk. The code adds ONLY the
-// accounts: the ledger (START +1,240 → FINAL 2,860), the grade (A), the
-// chart (the leg's route), and the gold graph (1,240 → 1,060 → 2,460 →
-// 2,860). No behaviour panel here — the leg is over, there is no enemy
-// to describe (the judge's false premise was a behaviour box on shot 4;
-// there is none). No ship, no crate, no arc: the tally is numbers.
+// render-tally.js — shot 4, the tally. The leg closes with three panels
+// on one screen: the ledger that adds up, the chart of the six ports, and
+// the gold graph that dips at the port and climbs to 2,860. Grade A, best
+// leg, and the road to leg 3.
 
-import { drawLedger, drawGrade, loadBest, saveBest } from './ledger.js';
+import { COLORS, FONTS, panel, drawText, headline, subhead } from './theme.js';
+import { LEDGER_ROWS, LEDGER_FINAL, signed } from './ledger.js';
 import { drawTallyChart } from './chart.js';
-import { drawTallyGraph } from './tally-graph.js';
-import { drawBreadthBar, drawBottomBar } from './panels.js';
-import { newLayout, drawHeadline, drawGoldPill } from './hud.js';
+import { drawGoldGraph } from './tally-graph.js';
+import { drawBreadth, drawBottomBar } from './hud.js';
+import { vignette } from './sea.js';
 
-// Draw the tally scene. `assets.tally` is the painted harbour at dusk.
-// Returns the layout (the probe reads canon.ledger + layout.grade).
-export function renderTally(ctx, state, assets, feel) {
-  const layout = newLayout();
-  // 1. The sky-sea gradient, then the painting (cover-fit, centred).
-  const sky = ctx.createLinearGradient(0, 0, 0, 800);
-  sky.addColorStop(0, '#16324A');
-  sky.addColorStop(0.42, '#E8873A');
-  sky.addColorStop(0.55, '#0E2E38');
-  sky.addColorStop(1, '#0A2530');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1280, 800);
-  const img = assets.tally;
-  const scale = Math.max(1280 / img.width, 800 / img.height);
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  ctx.drawImage(img, (1280 - dw) / 2, (800 - dh) / 2, dw, dh);
-  // 2. The headline: the leg, counted.
-  layout.headline = drawHeadline(ctx, 'LEG 2 TALLIED', 'GOLD 2,860 · GRADE A · 1 PRIZE · 1 SLOOP SUNK', 36, 96);
-  // 3. The ledger (left): the accounts, START to FINAL.
-  const ledger = drawLedger(ctx, state, 36, 240, 420);
-  layout.ledger = ledger;
-  layout.canon = { ledger, finalGold: state.gold };
-  // 4. The grade (top-right): the stamp. The probe reads grade.w = 124.
-  layout.grade = drawGrade(ctx, 'A', 1120, 96);
-  // 5. The chart (centre) + the gold graph (right): the route + the gold.
-  layout.tallyChart = drawTallyChart(ctx, 480, 240, 360, 220);
-  layout.tallyGraph = drawTallyGraph(ctx, 860, 240, 380, 220);
-  // 6. The best run + the next leg (bottom-centre, gold pill).
-  const best = saveBest(state.gold);
-  layout.best = drawGoldPill(ctx, `BEST LEG ${best.toLocaleString('en-US')}  ·  SAIL LEG 3 →  [Enter]`, 640, 640);
-  // 7. The frame: breadth bar + bottom bar only (no goal line, no
-  // control bar — the leg is over). No behaviour panel on the tally.
-  layout.breadth = drawBreadthBar(ctx, state);
-  layout.bottomBar = drawBottomBar(ctx, state);
-  layout.camera = { x: 640, y: 400 };
-  return layout;
+/** Draw an image to cover the whole canvas (centre-cropped, no stretch). */
+function cover(ctx, img, w, h) {
+  const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
+
+/** The ledger panel: five rows and a final that sums them. */
+function drawLedger(ctx, x, y, w, h) {
+  panel(ctx, x, y, w, h, { radius: 12, innerLine: true });
+  drawText(ctx, 'LEDGER — LEG 2', x + 16, y + 26, {
+    font: `bold 15px ${FONTS.body}`,
+    color: COLORS.red,
+  });
+  ctx.save();
+  ctx.strokeStyle = COLORS.gold;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + 16, y + 36);
+  ctx.lineTo(x + w - 16, y + 36);
+  ctx.stroke();
+  ctx.restore();
+  LEDGER_ROWS.forEach((row, i) => {
+    const ry = y + 62 + i * 28;
+    drawText(ctx, row.label, x + 16, ry, {
+      font: `bold 15px ${FONTS.body}`,
+      color: COLORS.ink,
+    });
+    drawText(ctx, signed(row.amount), x + w - 16, ry, {
+      font: `bold 15px ${FONTS.body}`,
+      color: row.amount >= 0 ? COLORS.green : COLORS.red,
+      align: 'right',
+    });
+  });
+  ctx.save();
+  ctx.strokeStyle = COLORS.red;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 16, y + 202);
+  ctx.lineTo(x + w - 16, y + 202);
+  ctx.stroke();
+  ctx.restore();
+  drawText(ctx, 'FINAL', x + 16, y + 228, {
+    font: `bold 18px ${FONTS.body}`,
+    color: COLORS.red,
+  });
+  drawText(ctx, LEDGER_FINAL.toLocaleString('en-US'), x + w - 16, y + 228, {
+    font: `bold 20px ${FONTS.body}`,
+    color: COLORS.red,
+    align: 'right',
+  });
+}
+
+/** The gold grade circle (top-right). */
+function drawGrade(ctx, cx, cy, r, grade) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.gold;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = COLORS.red;
+  ctx.stroke();
+  drawText(ctx, grade, cx, cy + r * 0.36, {
+    font: `bold ${Math.round(r * 1.1)}px ${FONTS.headline}`,
+    color: COLORS.red,
+    align: 'center',
+  });
+  ctx.restore();
+}
+
+/** The gold BEST LEG button. */
+function drawBestLeg(ctx, cx, y) {
+  const text = 'BEST LEG 2,860 · SAIL LEG 3 →  [Enter]';
+  ctx.save();
+  ctx.font = `bold 17px ${FONTS.body}`;
+  const w = ctx.measureText(text).width + 40;
+  panel(ctx, cx - w / 2, y, w, 44, { radius: 22, fill: COLORS.gold, border: COLORS.goldDeep });
+  drawText(ctx, text, cx, y + 29, {
+    font: `bold 17px ${FONTS.body}`,
+    color: COLORS.ink,
+    align: 'center',
+  });
+  ctx.restore();
+}
+
+/** Render shot 4 (TALLY) onto ctx with the loaded background image. */
+export function renderTally(ctx, state, bg) {
+  const W = 1280;
+  const H = 800;
+  cover(ctx, bg, W, H);
+  vignette(ctx, W, H, 0.12);
+
+  drawBreadth(ctx, state);
+
+  headline(ctx, 'LEG 2 TALLIED', 32, 170, 88);
+  subhead(ctx, 'GOLD 2,860 · GRADE A · 1 PRIZE · 1 SLOOP SUNK', 32, 210, 24);
+  drawGrade(ctx, 1180, 150, 45, 'A');
+
+  drawLedger(ctx, 32, 280, 380, 240);
+  drawTallyChart(ctx, 440, 280, 380, 240);
+  panel(ctx, 848, 280, 400, 240, { radius: 12 });
+  drawGoldGraph(ctx, 848, 280, 400, 240);
+
+  drawBestLeg(ctx, 640, 640);
+  drawBottomBar(ctx, state);
 }

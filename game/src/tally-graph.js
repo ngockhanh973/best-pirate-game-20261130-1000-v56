@@ -1,9 +1,9 @@
-// tally-graph.js — the tally's gold graph (the leg, as a line).
-// Shot 4's second visual (beside the ledger): gold across the leg —
-// 1,240 (sail) → 1,060 (port) → 2,460 (battle) → 2,860 (tally). The dip
-// at the port is the CACAO buy (−180); the jump at the battle is the PRIZE
-// (+1,400) + the cargo (+640). A parchment panel, a gold line, a dot and
-// a label per phase. The numbers are the canon golds — never invented.
+// tally-graph.js — the gold graph on the tally: one line through the four
+// gold readings of the leg, SAIL 1,240, PORT 1,060, BATTLE 2,460, TALLY
+// 2,860. The dip at the port is the cacao buy; the climb after it is the
+// prize and the cargo sale.
+
+import { COLORS, FONTS, drawText } from './theme.js';
 
 export const GOLD_POINTS = [
   { label: 'SAIL', gold: 1240 },
@@ -12,66 +12,61 @@ export const GOLD_POINTS = [
   { label: 'TALLY', gold: 2860 },
 ];
 
-// Draw the gold graph in a parchment panel at (x, y, w, h).
-// Returns the panel's box.
-export function drawTallyGraph(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.fillStyle = 'rgba(245, 233, 200, 0.96)';
-  ctx.strokeStyle = '#D9A441';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 14);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#A63A2E';
-  ctx.font = '900 18px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('GOLD — THE LEG', x + 16, y + 12);
-  // Plot area.
-  const px0 = x + 20;
-  const px1 = x + w - 20;
-  const py0 = y + 44;
-  const py1 = y + h - 36;
+/** The gold line graph, drawn inside (x, y, w, h) with a title. */
+export function drawGoldGraph(ctx, x, y, w, h, title = 'GOLD — THE LEG') {
+  const padL = 46;
+  const padR = 16;
+  const padT = 30;
+  const padB = 28;
   const min = 900;
   const max = 3000;
-  const gx = (i) => px0 + ((px1 - px0) * i) / (GOLD_POINTS.length - 1);
-  const gy = (g) => py1 - ((py1 - py0) * (g - min)) / (max - min);
-  // Baseline grid (3 faint lines).
-  ctx.strokeStyle = 'rgba(90, 58, 34, 0.25)';
+  const px = (i) => x + padL + ((w - padL - padR) * i) / (GOLD_POINTS.length - 1);
+  const py = (g) => y + padT + ((h - padT - padB) * (max - g)) / (max - min);
+  ctx.save();
+  drawText(ctx, title, x + 12, y + 20, {
+    font: `bold 15px ${FONTS.body}`,
+    color: COLORS.red,
+  });
+  // Gridlines at 1,000 / 2,000 / 3,000.
+  ctx.strokeStyle = 'rgba(42, 31, 20, 0.14)';
   ctx.lineWidth = 1;
-  for (let i = 0; i <= 2; i++) {
-    const gyLine = py0 + ((py1 - py0) * i) / 2;
+  for (const g of [1000, 2000, 3000]) {
     ctx.beginPath();
-    ctx.moveTo(px0, gyLine);
-    ctx.lineTo(px1, gyLine);
+    ctx.moveTo(x + padL, py(g));
+    ctx.lineTo(x + w - padR, py(g));
     ctx.stroke();
   }
   // The gold line.
-  ctx.strokeStyle = '#D9A441';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = COLORS.goldDeep;
+  ctx.lineWidth = 3;
   ctx.lineJoin = 'round';
   ctx.beginPath();
   GOLD_POINTS.forEach((p, i) => {
-    if (i === 0) ctx.moveTo(gx(i), gy(p.gold));
-    else ctx.lineTo(gx(i), gy(p.gold));
+    if (i === 0) ctx.moveTo(px(i), py(p.gold));
+    else ctx.lineTo(px(i), py(p.gold));
   });
   ctx.stroke();
-  // Dots + labels (gold above, phase below). Edge labels hug the panel
-  // (first left, last right) so none is cut off at the edge.
+  // Points, values and leg labels.
   GOLD_POINTS.forEach((p, i) => {
-    ctx.fillStyle = '#A63A2E';
     ctx.beginPath();
-    ctx.arc(gx(i), gy(p.gold), 6, 0, Math.PI * 2);
+    ctx.arc(px(i), py(p.gold), 6, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.red;
     ctx.fill();
-    ctx.textAlign = i === 0 ? 'left' : i === GOLD_POINTS.length - 1 ? 'right' : 'center';
-    ctx.fillStyle = '#241608';
-    ctx.font = '900 14px Georgia, serif';
-    ctx.fillText(p.gold.toLocaleString('en-US'), gx(i), gy(p.gold) - 22);
-    ctx.font = '700 13px Georgia, serif';
-    ctx.fillStyle = '#5A3A22';
-    ctx.fillText(p.label, gx(i), py1 + 8);
+    ctx.beginPath();
+    ctx.arc(px(i), py(p.gold), 6, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.parchment;
+    ctx.stroke();
+    drawText(ctx, p.gold.toLocaleString('en-US'), px(i), py(p.gold) - 12, {
+      font: `bold 13px ${FONTS.body}`,
+      color: COLORS.ink,
+      align: 'center',
+    });
+    drawText(ctx, p.label, px(i), y + h - 8, {
+      font: `bold 12px ${FONTS.body}`,
+      color: COLORS.inkSoft,
+      align: i === 0 ? 'left' : i === GOLD_POINTS.length - 1 ? 'right' : 'center',
+    });
   });
   ctx.restore();
-  return { x, y, w, h };
 }

@@ -1,26 +1,21 @@
-// camera.js — the camera anchor and the deck's shake.
-// The camera sits at the frame's centre (640, 400) and never moves: the
-// probe checks the anchor, and the shots are composed around it. The shake
-// from a broadside is a render offset only (a translate when drawing), so
-// the anchor the probe reads stays exactly (640, 400) while the picture
-// still kicks.
+// camera.js — the view. The four shots are fixed frames (1280x800, no
+// scrolling), so the camera is just the viewport plus a shake offset the
+// feel module feeds it when a broadside lands.
 
-export const ANCHOR_X = 640;
-export const ANCHOR_Y = 400;
+export const VIEW = { w: 1280, h: 800 };
 
+/** A camera: the viewport plus a transient shake offset. */
 export function createCamera() {
-  return { x: ANCHOR_X, y: ANCHOR_Y };
+  return { x: 0, y: 0, shakeX: 0, shakeY: 0 };
 }
 
-// The shake offset for this frame: a small, fast wobble scaled by trauma.
-// trauma 0.32 (one broadside) moves the picture ~2px; it reads as a kick,
-// never as the sea taking control (criterion 3).
-export function shakeOffset(trauma, timeMs) {
-  if (trauma <= 0.01) return { dx: 0, dy: 0 };
-  const t = timeMs / 1000;
-  const amp = trauma * 6;
-  return {
-    dx: Math.sin(t * 47.3) * amp * 0.6,
-    dy: Math.cos(t * 39.7) * amp * 0.4,
-  };
+/** Apply the camera (including shake) to a context before drawing. */
+export function applyCamera(ctx, camera) {
+  ctx.save();
+  ctx.translate(camera.x + camera.shakeX, camera.y + camera.shakeY);
+}
+
+/** Undo applyCamera after drawing. */
+export function releaseCamera(ctx) {
+  ctx.restore();
 }

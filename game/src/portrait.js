@@ -1,115 +1,74 @@
-// portrait.js — the officers' faces (people have names AND faces).
-// A portrait is a circle: skin, a hat, eyes, and one mark each — Ilsa's
-// round glasses and captain's cap, Maren's brown cap and beard, Tarek's
-// dark cap and moustache. They are small (the strip is 40px a face), so each
-// face is three shapes and a colour, never a smudge.
+// portrait.js — officer portraits, drawn in a few strokes each: a face, a
+// hat or bandana, and the one feature that tells them apart at a glance.
+// ILSA wears a captain's hat and spectacles; MAREN a red bandana and a
+// smile; TAREK a beard and a headband.
 
-function faceBase(ctx, cx, cy, r, skin) {
-  ctx.fillStyle = skin;
+/** Draw one officer's portrait in a circle at (cx, cy), radius r. */
+export function drawPortrait(ctx, cx, cy, r, kind) {
+  ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#e8c39a';
   ctx.fill();
-}
-
-function eyes(ctx, cx, cy, r) {
-  ctx.fillStyle = '#241608';
-  ctx.beginPath();
-  ctx.arc(cx - r * 0.36, cy - r * 0.1, r * 0.11, 0, Math.PI * 2);
-  ctx.arc(cx + r * 0.36, cy - r * 0.1, r * 0.11, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-// Ilsa Karrow, Captain: white captain's cap with a gold band, round glasses.
-export function drawIlsa(ctx, cx, cy, r) {
-  faceBase(ctx, cx, cy, r, '#E8B98A');
-  // Captain's cap.
-  ctx.fillStyle = '#F5F0E6';
-  ctx.beginPath();
-  ctx.arc(cx, cy - r * 0.42, r * 0.95, Math.PI, 0);
-  ctx.fill();
-  ctx.fillRect(cx - r * 0.95, cy - r * 0.5, r * 1.9, r * 0.22);
-  ctx.fillStyle = '#D9A441';
-  ctx.fillRect(cx - r * 0.95, cy - r * 0.32, r * 1.9, r * 0.12);
-  eyes(ctx, cx, cy, r);
-  // Round glasses.
-  ctx.strokeStyle = '#2B2118';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(cx - r * 0.36, cy - r * 0.1, r * 0.22, 0, Math.PI * 2);
-  ctx.arc(cx + r * 0.36, cy - r * 0.1, r * 0.22, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(cx - r * 0.14, cy - r * 0.1);
-  ctx.lineTo(cx + r * 0.14, cy - r * 0.1);
-  ctx.stroke();
-  // Smile + blue collar.
-  ctx.strokeStyle = '#7A4A2A';
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy + r * 0.28, r * 0.3, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.strokeStyle = '#8a6d1f';
   ctx.stroke();
-  ctx.fillStyle = '#2E4A6B';
-  ctx.beginPath();
-  ctx.moveTo(cx - r * 0.7, cy + r * 0.95);
-  ctx.lineTo(cx, cy + r * 0.45);
-  ctx.lineTo(cx + r * 0.7, cy + r * 0.95);
-  ctx.closePath();
-  ctx.fill();
-}
-
-// Maren Voss, Sailing Master: brown cap, full beard.
-export function drawMaren(ctx, cx, cy, r) {
-  faceBase(ctx, cx, cy, r, '#D9A06A');
-  ctx.fillStyle = '#6B4A2F';
-  ctx.beginPath();
-  ctx.arc(cx, cy - r * 0.4, r * 0.92, Math.PI, 0);
-  ctx.fill();
-  ctx.fillRect(cx - r * 0.92, cy - r * 0.48, r * 1.84, r * 0.2);
-  eyes(ctx, cx, cy, r);
-  ctx.fillStyle = '#5A3A22';
-  ctx.beginPath();
-  ctx.moveTo(cx - r * 0.7, cy + r * 0.25);
-  ctx.quadraticCurveTo(cx, cy + r * 1.05, cx + r * 0.7, cy + r * 0.25);
-  ctx.quadraticCurveTo(cx + r * 0.4, cy + r * 0.55, cx, cy + r * 0.55);
-  ctx.quadraticCurveTo(cx - r * 0.4, cy + r * 0.55, cx - r * 0.7, cy + r * 0.25);
-  ctx.fill();
-}
-
-// Tarek Orlov, Master Gunner: dark cap, moustache, powder smudge on cheek.
-export function drawTarek(ctx, cx, cy, r) {
-  faceBase(ctx, cx, cy, r, '#C98F5F');
-  ctx.fillStyle = '#2B2118';
-  ctx.beginPath();
-  ctx.arc(cx, cy - r * 0.42, r * 0.92, Math.PI, 0);
-  ctx.fill();
-  ctx.fillRect(cx - r * 0.92, cy - r * 0.5, r * 1.84, r * 0.2);
-  eyes(ctx, cx, cy, r);
-  ctx.fillStyle = '#2B2118';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + r * 0.32, r * 0.42, r * 0.14, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(20, 12, 4, 0.5)';
-  ctx.beginPath();
-  ctx.arc(cx + r * 0.55, cy + r * 0.1, r * 0.12, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-// Draw an officer's portrait by face key ('ilsa' | 'maren' | 'tarek').
-export function drawPortrait(ctx, face, cx, cy, r) {
-  ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
-  if (face === 'maren') drawMaren(ctx, cx, cy, r);
-  else if (face === 'tarek') drawTarek(ctx, cx, cy, r);
-  else drawIlsa(ctx, cx, cy, r);
-  ctx.restore();
-  // Gold rim.
-  ctx.save();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#D9A441';
+  if (kind === 'captain') {
+    // Captain's hat (dark, wide brim) and spectacles.
+    ctx.fillStyle = '#2a2a3a';
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 0.55);
+    ctx.fillRect(cx - r * 0.7, cy - r * 1.05, r * 1.4, r * 0.6);
+    ctx.strokeStyle = '#2a1f14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.32, cy - r * 0.05, r * 0.2, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.32, cy - r * 0.05, r * 0.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.12, cy - r * 0.05);
+    ctx.lineTo(cx + r * 0.12, cy - r * 0.05);
+    ctx.stroke();
+  } else if (kind === 'sail') {
+    // Red bandana, tied at the side, and a smile.
+    ctx.fillStyle = '#a83a3a';
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.7, cy - r * 0.5);
+    ctx.lineTo(cx + r * 1.15, cy - r * 0.1);
+    ctx.lineTo(cx + r * 0.7, cy + r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#2a1f14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.2, r * 0.35, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else {
+    // Beard and a dark headband.
+    ctx.fillStyle = '#2a1f14';
+    ctx.beginPath();
+    ctx.arc(cx, cy + r * 0.45, r * 0.75, 0, Math.PI);
+    ctx.fill();
+    ctx.fillRect(cx - r, cy - r * 0.75, r * 2, r * 0.3);
+    ctx.fillStyle = '#c9a227';
+    ctx.fillRect(cx - r * 0.2, cy - r * 0.75, r * 0.4, r * 0.3);
+  }
+  // Eyes (all three) and a plain mouth for the captain and the gunner.
+  ctx.fillStyle = '#2a1f14';
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.arc(cx - r * 0.32, cy - r * 0.05, r * 0.07, 0, Math.PI * 2);
+  ctx.arc(cx + r * 0.32, cy - r * 0.05, r * 0.07, 0, Math.PI * 2);
+  ctx.fill();
+  if (kind !== 'sail') {
+    ctx.strokeStyle = '#2a1f14';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.25, cy + r * 0.45);
+    ctx.lineTo(cx + r * 0.25, cy + r * 0.45);
+    ctx.stroke();
+  }
   ctx.restore();
 }

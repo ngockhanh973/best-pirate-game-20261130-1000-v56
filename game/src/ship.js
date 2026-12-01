@@ -1,17 +1,24 @@
-// ship.js — the muzzle anchor ONLY (no flat code ship is drawn anywhere).
-// The hero brig LANTERNDUSK is a painting in shots 1+3, and the port's
-// ships are paintings in shot 2. Drawing a flat vector boat on top of a
-// painting is what made e641dfc read as "the same" — the flat brown hull
-// and cream sails CLASH with the painted sea. So this file draws NOTHING.
-// It holds the one thing the code still needs from the painted ship: the
-// muzzle — the painted flash on the hero's broadside where the arc starts.
-// (367, 480) in the sail, (367, 507) in the battle. The arc starts there;
-// the probe checks it. There is no miniShip, no smallShip, no code hull.
+// ship.js — the hero ship's anchors. The hero is a painting (bg-sail.png /
+// bg-battle.png), never a vector drawing, so this module holds no ship shape:
+// it holds the points the HUD attaches to — the cannon muzzle the arc leaves
+// from, and the places the ship's own labels sit.
 
-export const MUZZLE_SAIL = [367, 480];
-export const MUZZLE_BATTLE = [367, 507];
+import { CANON } from './state.js';
 
-// The painted muzzle for a phase (the arc's start and the ship's bow).
-export function muzzleFor(phase) {
-  return phase === 'battle' ? MUZZLE_BATTLE : MUZZLE_SAIL;
+// Muzzle points measured from the paintings (the cannon mouth in each bg).
+export const MUZZLE_SAIL = CANON.muzzle.sail;
+export const MUZZLE_BATTLE = CANON.muzzle.battle;
+
+// Where the range rings sit in shot 1 (the arc's far end).
+export const RINGS_SAIL = CANON.arcTarget.sail;
+
+// Where the enemy hull sits in shot 3 (the arc's far end).
+export const ENEMY_BATTLE = CANON.arcTarget.battle;
+
+// The hero's name and class, quoted on the ship panel.
+export const HERO = { name: 'LANTERNDUSK', cls: 'BRIG', guns: 5 };
+
+// The hero's speed on each leg, as the ship panel quotes it.
+export function heroSpeed(shot) {
+  return shot === 2 ? 7.8 : shot === 3 ? 8.4 : 9.2;
 }

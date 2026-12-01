@@ -1,144 +1,136 @@
-// chart.js — the charted sea (criterion 1: a ship on a charted sea).
-// The chart is the game's map: six ports, twelve isles, the sailed route,
-// and YOU. The sail's minimap is enlarged (250x165) with a 4x3 grid so the
-// route reads at a glance; the tally's chart is the same sea with the whole
-// leg inked in. Both draw from the same level data (PORTS, ISLES), so the
-// chart can never show a port the world does not have.
+// chart.js — the sea chart. A dark teal panel ruled with a faint grid, the
+// six ports of the leg plotted on it, and the ship's route inked in gold.
+// The small chart rides in the corner of shots 1 and 3; the tally reuses the
+// same ports at full size. The chart carries its square (F6) and its number
+// in the set (2 of 12), like a chart pulled from a real chart office.
 
-import { PORTS, ISLES } from './level.js';
+// Port positions in chart-local fractions (x, y in 0..1), from the v57 chart.
+export const CHART_PORTS = [
+  { name: 'COPPERLAW', x: 0.10, y: 0.62 },
+  { name: 'MARROW', x: 0.32, y: 0.30 },
+  { name: 'GULLREST', x: 0.48, y: 0.52 },
+  { name: 'SALTPIRE', x: 0.72, y: 0.36 },
+  { name: 'BLACKTIDE', x: 0.86, y: 0.60 },
+  { name: 'WRECKBELL', x: 0.52, y: 0.78 },
+];
 
-// The minimap (shot 1, bottom-right): dark sea, grid, route, ports, isles,
-// and the gold YOU marker on the MARROW -> GULLREST leg, a third along.
-export function drawMinimap(ctx, x, y, w, h, state) {
+// The sailed route through the ports, in order.
+export const CHART_ROUTE = ['COPPERLAW', 'MARROW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE'];
+
+function portPos(ports, name, x, y, w, h) {
+  const p = ports.find((q) => q.name === name);
+  return [x + p.x * w, y + p.y * h];
+}
+
+/** The faint 4x3 grid inside a chart panel. */
+function drawGrid(ctx, x, y, w, h) {
   ctx.save();
-  // Dark sea panel.
-  ctx.fillStyle = '#0E2E38';
-  ctx.fillRect(x, y, w, h);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#D9A441';
-  ctx.strokeRect(x, y, w, h);
-  // Title.
-  ctx.fillStyle = '#D9A441';
-  ctx.font = '800 13px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('CHART', x + 8, y + 6);
-  // Grid 4x3.
-  ctx.strokeStyle = 'rgba(245, 233, 200, 0.28)';
+  ctx.strokeStyle = 'rgba(233, 220, 180, 0.18)';
   ctx.lineWidth = 1;
   for (let i = 1; i < 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(x + (w * i) / 4, y + 20);
+    ctx.moveTo(x + (w * i) / 4, y);
     ctx.lineTo(x + (w * i) / 4, y + h);
     ctx.stroke();
   }
-  for (let j = 1; j < 3; j++) {
+  for (let i = 1; i < 3; i++) {
     ctx.beginPath();
-    ctx.moveTo(x, y + 20 + ((h - 20) * j) / 3);
-    ctx.lineTo(x + w, y + 20 + ((h - 20) * j) / 3);
+    ctx.moveTo(x, y + (h * i) / 3);
+    ctx.lineTo(x + w, y + (h * i) / 3);
     ctx.stroke();
   }
-  const px = (fx) => x + 10 + fx * (w - 20);
-  const py = (fy) => y + 24 + fy * (h - 28);
-  // Isles (small dots).
-  ctx.fillStyle = 'rgba(245, 233, 200, 0.55)';
-  for (const isle of ISLES) {
-    ctx.beginPath();
-    ctx.arc(px(isle.fx), py(isle.fy), 2.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // The route: MARROW -> GULLREST -> SALTPIRE, gold, with port dots.
-  const route = ['marrow', 'gullrest', 'saltpire'];
-  ctx.strokeStyle = '#F2C14E';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  route.forEach((id, i) => {
-    const p = PORTS.find((q) => q.id === id);
-    if (i === 0) ctx.moveTo(px(p.fx), py(p.fy));
-    else ctx.lineTo(px(p.fx), py(p.fy));
-  });
-  ctx.stroke();
-  ctx.fillStyle = '#F2C14E';
-  for (const p of PORTS) {
-    ctx.beginPath();
-    ctx.arc(px(p.fx), py(p.fy), 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // YOU: a gold triangle + cream ring, a third along MARROW -> GULLREST.
-  const a = PORTS.find((p) => p.id === 'marrow');
-  const b = PORTS.find((p) => p.id === 'gullrest');
-  const ux = px(a.fx) + (px(b.fx) - px(a.fx)) / 3;
-  const uy = py(a.fy) + (py(b.fy) - py(a.fy)) / 3;
-  ctx.strokeStyle = '#F5E9C8';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(ux, uy, 10, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#F2C14E';
-  ctx.beginPath();
-  ctx.moveTo(ux, uy - 7);
-  ctx.lineTo(ux + 6, uy + 5);
-  ctx.lineTo(ux - 6, uy + 5);
-  ctx.closePath();
-  ctx.fill();
-  // YOU label above the marker (never under the route line).
-  ctx.fillStyle = '#F5E9C8';
-  ctx.font = '800 11px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('YOU', ux, uy - 18);
   ctx.restore();
-  return { x, y, w, h, you: [ux, uy] };
 }
 
-// The tally chart (shot 4): the same sea, larger, with the leg's ports
-// named and the sailed route inked from COPPERLAW to SALTPIRE.
-export function drawTallyChart(ctx, x, y, w, h) {
+/** The gold route polyline through the ports, with dots at each port. */
+function drawRoute(ctx, x, y, w, h, ports, route, labelSize) {
   ctx.save();
-  ctx.fillStyle = '#0E2E38';
-  ctx.fillRect(x, y, w, h);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#D9A441';
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = '#D9A441';
-  ctx.font = '800 15px Georgia, serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText('CHART — 6 PORTS', x + 8, y + 6);
-  const px = (fx) => x + 8 + fx * (w - 16);
-  const py = (fy) => y + 26 + fy * (h - 30);
-  ctx.fillStyle = 'rgba(245, 233, 200, 0.55)';
-  for (const isle of ISLES) {
-    ctx.beginPath();
-    ctx.arc(px(isle.fx), py(isle.fy), 2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const order = ['copperlaw', 'marrow', 'gullrest', 'saltpire'];
-  ctx.strokeStyle = '#F2C14E';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  order.forEach((id, i) => {
-    const p = PORTS.find((q) => q.id === id);
-    if (i === 0) ctx.moveTo(px(p.fx), py(p.fy));
-    else ctx.lineTo(px(p.fx), py(p.fy));
-  });
-  ctx.stroke();
-  ctx.font = '700 11px Georgia, serif';
-  for (const p of PORTS) {
-    ctx.fillStyle = '#F2C14E';
-    ctx.beginPath();
-    ctx.arc(px(p.fx), py(p.fy), 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#F5E9C8';
-    ctx.textAlign = 'center';
-    ctx.fillText(p.name, px(p.fx), py(p.fy) - 14);
-  }
-  // The sailed position: a ring on GULLREST (where the leg ended).
-  const g = PORTS.find((p) => p.id === 'gullrest');
-  ctx.strokeStyle = '#F5E9C8';
+  ctx.strokeStyle = '#e3c766';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(px(g.fx), py(g.fy), 10, 0, Math.PI * 2);
+  route.forEach((name, i) => {
+    const [px, py] = portPos(ports, name, x, y, w, h);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
   ctx.stroke();
+  for (const p of ports) {
+    const px = x + p.x * w;
+    const py = y + p.y * h;
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#e3c766';
+    ctx.fill();
+    ctx.fillStyle = '#f6ead0';
+    ctx.font = `bold ${labelSize}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(p.name, px, py - 7);
+  }
   ctx.restore();
-  return { x, y, w, h };
+}
+
+/** The YOU marker: a gold ring with a dot, on the current port. The YOU
+ *  label sits to the right of the ring so it never covers the port name. */
+function drawYou(ctx, x, y, w, h, portName, ports) {
+  const [px, py] = portPos(ports, portName, x, y, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(px, py, 11, 0, Math.PI * 2);
+  ctx.strokeStyle = '#f6ead0';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px, py, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#f6ead0';
+  ctx.fill();
+  ctx.font = 'bold 12px Georgia, serif';
+  ctx.fillStyle = '#f6ead0';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('YOU', px + 15, py);
+  ctx.restore();
+}
+
+/**
+ * The small corner chart (shots 1 and 3): grid, route, YOU on GULLREST,
+ * square F6 and the chart's number in the set.
+ */
+export function drawMiniChart(ctx, x, y, w, h, opts = {}) {
+  const ports = opts.ports ?? CHART_PORTS;
+  const route = opts.route ?? CHART_ROUTE;
+  ctx.save();
+  ctx.fillStyle = '#0b2b33';
+  ctx.fillRect(x, y, w, h);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#c9a227';
+  ctx.strokeRect(x, y, w, h);
+  drawGrid(ctx, x, y, w, h);
+  drawRoute(ctx, x, y + 16, w, h - 16, ports, route, 10);
+  drawYou(ctx, x, y + 16, w, h - 16, opts.you ?? 'GULLREST', ports);
+  ctx.fillStyle = '#e3c766';
+  ctx.font = 'bold 13px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(opts.title ?? 'CHART 2 OF 12 · F6', x + 8, y + 5);
+  ctx.restore();
+}
+
+/** The full-size tally chart (shot 4): the same six ports, larger. */
+export function drawTallyChart(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.fillStyle = '#0b2b33';
+  ctx.fillRect(x, y, w, h);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#c9a227';
+  ctx.strokeRect(x, y, w, h);
+  drawGrid(ctx, x, y, w, h);
+  drawRoute(ctx, x, y + 20, w, h - 20, CHART_PORTS, CHART_ROUTE, 12);
+  drawYou(ctx, x, y + 20, w, h - 20, 'GULLREST', CHART_PORTS);
+  ctx.fillStyle = '#e3c766';
+  ctx.font = 'bold 14px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('CHART — 6 PORTS · F6 · 2 OF 12', x + 10, y + 6);
+  ctx.restore();
 }
