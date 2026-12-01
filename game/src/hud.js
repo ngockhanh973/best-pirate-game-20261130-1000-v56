@@ -45,7 +45,9 @@
     T.txt(ctx, isBattle ? 'VEERED AS CALLED' : 'VEERS IN 18 h', 112, 708, 'bold 15px "Trebuchet MS", sans-serif', '#8b1e2d');
     var stripY = top + 2 * r + 10; // 710: clear of the dial (bottom 700)
     T.pill(ctx, x + 10, stripY, w - 20, 30, '#efe0bd');
-    T.txt(ctx, W.readLine(s), x + w / 2, stripY + 20, 'bold 14px "Trebuchet MS", sans-serif', '#8b1e2d', 'center', 'middle');
+    // 13px: the battle line ("READ 3/3 ✓ — W 18 AS CALLED · BENDS 5°") is the
+    // longest and just fits the strip at 13px; at 14px it touched both edges.
+    T.txt(ctx, W.readLine(s), x + w / 2, stripY + 20, 'bold 13px "Trebuchet MS", sans-serif', '#8b1e2d', 'center', 'middle');
     L.compass = { x: cx, y: top, r: r };
     L.readStrip = { x: x + 10, y: stripY, w: w - 20, h: 30 };
   }

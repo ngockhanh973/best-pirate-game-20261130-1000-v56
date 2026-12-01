@@ -28,7 +28,8 @@
     T.pill(ctx, 130, 375, 190, 30, '#c9a227');
     T.txt(ctx, '▼ YOU · LANTERNDUSK', 225, 390, 'bold 14px "Trebuchet MS", sans-serif', '#241a12', 'center', 'middle');
     G.hud.topBar(ctx, T, s, L);
-    G.hud.goalPanel(ctx, T, s, L, 'GOAL ▶ SEA LORD 1/6 MORROW', 'NOW: SLOOP SUNK 1/1 · PRIZE 1,400 GOLD BANKED');
+    // No goal panel in battle: the behaviour panel owns the top-left, and the
+    // goal (sloop sunk, prize banked) already reads in the top bar + ship panel.
     G.hud.behaviourPanel(ctx, T, s, L, 'battle');
     T.panel(ctx, 830, 82, 435, 130);
     T.txt(ctx, 'LANTERNDUSK', 846, 110, 'bold 18px Georgia, serif', '#8b1e2d');
