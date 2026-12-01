@@ -13,6 +13,7 @@ export const SLOOP_STATES = {
 export const CHASE_ENTER_NM = 5.0;
 export const CHASE_EXIT_NM = 6.5;
 export const FLEE_HULL = 50;
+export const ATTACK_NM = 2.5;
 
 export function makeSloop() {
   return {
@@ -40,7 +41,7 @@ export function stepSloop(sloop, dt, player) {
     sloop.state = SLOOP_STATES.CLOSING;
   } else if (sloop.state === SLOOP_STATES.CLOSING && sloop.distNm >= CHASE_EXIT_NM) {
     sloop.state = SLOOP_STATES.PATROL;
-  } else if (sloop.state === SLOOP_STATES.CLOSING && sloop.distNm <= 2.5) {
+  } else if (sloop.state === SLOOP_STATES.CLOSING && sloop.distNm <= ATTACK_NM) {
     sloop.state = SLOOP_STATES.ATTACK;
   } else if (sloop.state === SLOOP_STATES.ATTACK && sloop.distNm > 3.5) {
     sloop.state = SLOOP_STATES.CLOSING;

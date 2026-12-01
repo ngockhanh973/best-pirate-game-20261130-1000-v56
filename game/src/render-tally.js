@@ -9,10 +9,13 @@ import { drawChart } from './chart.js';
 import { drawPortrait } from './portrait.js';
 import { drawLedger } from './ledger.js';
 import { drawMiniGraph } from './tally-graph.js';
+import { breadthBar } from './panels.js';
 
 export function renderTally(ctx, game) {
   const { state, time, layout } = game;
   drawSea(ctx, 1280, 800, time, state.seed, state.phase);
+  // Breadth bar fits: the tally panel starts at y=110, the bar ends at 28.
+  layout.breadthBar = breadthBar(ctx, state);
   // Gradient panel: cream at the top, warm brown at the bottom (target 4).
   const g = ctx.createLinearGradient(0, 110, 0, 770);
   g.addColorStop(0, '#F7ECD2');

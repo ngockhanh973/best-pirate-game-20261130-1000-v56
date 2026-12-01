@@ -21,12 +21,13 @@ import { buildProbe } from './probe.js';
 
 const BG_DEFAULT = 'assets/media-generation-dusk-sea-bg-0-ec0e20ba-b4c7-4893-a3ca-e309bbb99abd.jpg';
 const BG_PHASE = {
-  // v56 visual fix: sail + battle use the plain dusk-sea (BG_DEFAULT).
-  // bg-sail/bg-battle carry a large AI hero ship in the same spot as the
-  // code ship, so the capture showed TWO ships overlapping (doubling) —
-  // worse than the plain sea. Port keeps bg-port (a harbour naturally has
-  // several ships) and tally keeps bg-tally (its AI ship is a small
-  // horizon silhouette, no doubling).
+  // Painted ship (user order 01/12): sail + battle use the painted
+  // bg-1/bg-3 (the painted ship IS the hero — the code ship is hidden
+  // in those shots, so there is no doubling). Port keeps bg-port (a
+  // harbour naturally has several ships) and tally keeps bg-tally (its
+  // AI ship is a small horizon silhouette, no doubling).
+  sail: 'assets/bg-sail.png',
+  battle: 'assets/bg-battle.png',
   port: 'assets/bg-port.jpg',
   tally: 'assets/bg-tally.jpg',
 };

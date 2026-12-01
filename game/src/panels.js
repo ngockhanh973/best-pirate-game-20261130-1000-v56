@@ -1,12 +1,41 @@
 // HUD panels: the ship card, the stat card, the storm banner and the
 // bottom ballast bar. One job each, drawn from live state, never hard-coded
 // per shot — the caller passes the state and the layout picks the numbers.
-import { SHIP_NAME, CANON } from './state.js';
+import { SHIP_NAME, CANON, PORTS, ISLES, QUESTS, SEA_LORDS } from './state.js';
+import { CHASE_ENTER_NM, ATTACK_NM, FLEE_HULL } from './ai.js';
 import { PALETTE, rr, pill } from './theme.js';
+
+// Enemy behaviour panel: the crimson sloop's TRUE FSM rules from ai.js
+// (never invented, no KNOWS line — there is no adaptive AI). Closes
+// inside CHASE_ENTER_NM, attacks inside ATTACK_NM, flees below
+// FLEE_HULL. Dark navy, gold title, cream lines. Fixed 230x95.
+export function enemyBehaviourPanel(ctx, x, y) {
+  const w = 230;
+  const h = 95;
+  ctx.save();
+  rr(ctx, x, y, w, h, 10);
+  ctx.fillStyle = '#0E1A2E';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = PALETTE.gold;
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = 'bold 14px Georgia, serif';
+  ctx.fillText('CRIMSON SLOOP — WHAT SHE DOES', x + 12, y + 22);
+  ctx.fillStyle = PALETTE.cream;
+  ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillText(`CLOSES INSIDE ${CHASE_ENTER_NM.toFixed(1)} NM`, x + 12, y + 46);
+  ctx.fillText(`ATTACKS INSIDE ${ATTACK_NM.toFixed(1)} NM`, x + 12, y + 68);
+  ctx.fillText(`FLEES BELOW ${FLEE_HULL}% HULL`, x + 12, y + 90);
+  ctx.restore();
+  return { x, y, w, h };
+}
 
 export function shipCard(ctx, state) {
   const x = 12;
-  const y = 12;
+  const y = 42;
   const w = 348;
   const h = 132;
   ctx.save();
@@ -57,7 +86,7 @@ export function shipCard(ctx, state) {
 
 export function statCard(ctx, state) {
   const x = 920;
-  const y = 12;
+  const y = 42;
   const w = 348;
   const h = 132;
   ctx.save();
@@ -113,4 +142,32 @@ export function bottomBar(ctx, state) {
   ctx.fillText(`${state.ballastPct}%`, bx + bw + 12, y + h / 2);
   ctx.restore();
   return { x: 12, y, w: 1256, h, text: ballastText };
+}
+
+// Thin top breadth bar (v56): one line of REAL breadth numbers across
+// the very top — LEG 2 · PORTS x/6 · QUESTS x/9 · SEA LORDS x/6 ·
+// PRIZES 1 · KILLS 1 — progress where the code tracks it (ports from
+// state, quests + sea lords from the code's own tables), totals only
+// where progress is not tracked. Dark navy, cream text, y 0–26 with a
+// gold rule under it. Renderers call it first, then shift their top
+// content down ~30px so nothing overlaps. KILLS/PRIZES are the LEG 2
+// voyage totals (CANON.killsBattle and the defeated sea lords), so the
+// line is identical in all 4 shots except PORTS (state.ports per shot).
+export function breadthBar(ctx, state) {
+  const h = 26;
+  ctx.save();
+  ctx.fillStyle = '#0E1A2E';
+  ctx.fillRect(0, 0, 1280, h);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.fillRect(0, h, 1280, 2);
+  const questsDone = QUESTS.filter((q) => q.done).length;
+  const lordsDefeated = SEA_LORDS.filter((l) => l.defeated).length;
+  const text = `LEG 2 · PORTS ${state.ports}/${PORTS.length} · QUESTS ${questsDone}/${QUESTS.length} · SEA LORDS ${lordsDefeated}/${SEA_LORDS.length} · PRIZES ${lordsDefeated} · KILLS ${CANON.killsBattle}`;
+  ctx.font = 'bold 17px Georgia, serif';
+  ctx.fillStyle = PALETTE.cream;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 640, h / 2 + 1);
+  ctx.restore();
+  return { x: 0, y: 0, w: 1280, h, text };
 }

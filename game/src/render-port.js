@@ -10,7 +10,7 @@ import { drawRain } from './storm.js';
 import { drawShip } from './ship.js';
 import { drawSloop } from './sloop.js';
 import { drawPortrait } from './portrait.js';
-import { stormBanner } from './panels.js';
+import { stormBanner, breadthBar } from './panels.js';
 import { drawHud } from './hud.js';
 import { BUY_OPTIONS } from './decisions.js';
 
@@ -153,6 +153,11 @@ export function renderPort(ctx, game) {
   const { state, time, layout } = game;
   drawSea(ctx, 1280, 800, time, state.seed, state.phase);
   drawRain(ctx, 1280, 800, time, 40);
+  layout.breadthBar = breadthBar(ctx, state);
+  // Goal chain (top-centre gap between the HUD cards): the current goal.
+  // Short enough to fit the 360-920 gap between the cards (the old
+  // 55-char line ran under both cards).
+  label(ctx, 'GOAL ▸ SEA LORD 1/6 MORROW — STOCK POWDER', 640, 50, 16, PALETTE.gold, 'center');
   // Headline: fit between the HUD cards (shipCard ends x=360, statCard
   // starts x=920 — the old 64px "COPPERLAW REACH" ran under both cards
   // and read "OPPERLAW REAC"). Measure and shrink until it fits the gap.
@@ -162,34 +167,37 @@ export function renderPort(ctx, game) {
     hSize -= 2;
     ctx.font = `bold ${hSize}px Georgia, serif`;
   }
-  layout.headline = headline(ctx, 'COPPERLAW REACH', 640, 78, hSize, PALETTE.cream);
+  layout.headline = headline(ctx, 'COPPERLAW REACH', 640, 108, hSize, PALETTE.cream);
   ctx.save();
   ctx.font = 'italic 26px Georgia, serif';
   ctx.fillStyle = PALETTE.cream;
   ctx.textAlign = 'center';
   ctx.shadowColor = 'rgba(0,0,0,0.6)';
   ctx.shadowBlur = 4;
-  ctx.fillText('Cheap cacao — load deep, sell far.', 640, 112);
+  ctx.fillText('Cheap cacao — load deep, sell far.', 640, 142);
   ctx.restore();
   // Shortened banner: the old "... · SAIL BEFORE IT HITS" pill was wider
   // than the card gap, so both ends hid under the HUD cards.
-  layout.storm = stormBanner(ctx, 640, 139, 'STORM BREWING NE — GUSTS 26 kt');
-  layout.pick = pill(ctx, 650, 188, 'PICK 1 OF 3 — GOLD 1,240', { size: 22 });
-  layout.enemy = pill(ctx, 1050, 188, 'ENEMY CLOSING — 4.5 nm', { size: 22 });
-  layout.windReads = pill(ctx, 1150, 72, 'WIND READS 2/5', { size: 22 });
-  layout.portrait = drawPortrait(ctx, 95, 255, 55);
-  pill(ctx, 95, 330, 'ILSA KARROW', { size: 20, h: 34 });
-  label(ctx, 'CAPTAIN', 95, 362, 15, PALETTE.ink, 'center');
+  layout.storm = stormBanner(ctx, 640, 169, 'STORM BREWING NE — GUSTS 26 kt');
+  layout.pick = pill(ctx, 650, 218, 'PICK 1 OF 3 — GOLD 1,240', { size: 22 });
+  layout.enemy = pill(ctx, 1050, 218, 'ENEMY CLOSING — 4.5 nm', { size: 22 });
+  layout.windReads = pill(ctx, 1150, 102, 'WIND READS 2/5', { size: 22 });
+  layout.portrait = drawPortrait(ctx, 95, 285, 55);
+  pill(ctx, 95, 360, 'ILSA KARROW', { size: 20, h: 34 });
+  label(ctx, 'CAPTAIN', 95, 392, 15, PALETTE.ink, 'center');
   layout.cards = BUY_OPTIONS.map((opt, i) => {
     const x = 190 + i * 310;
-    return buyCard(ctx, x, 225, 300, 375, opt, state.picked === opt.id);
+    return buyCard(ctx, x, 255, 300, 375, opt, state.picked === opt.id);
   });
   // Labels centred over the sloop (x=1200), clear of the CREW card
   // (ends x=1110) — the old right-aligned labels at x=1180 ran onto it.
-  label(ctx, '2ND SLOOP', 1200, 240, 20, PALETTE.white, 'center');
-  label(ctx, '3.4 nm', 1200, 266, 20, PALETTE.white, 'center');
+  // The sloop sits ON the waterline (harbour sea starts ~575 here):
+  // hull in the water, labels above its mast (the cards are left, the
+  // crimson sloop is below — no room for labels there).
+  label(ctx, '2ND SLOOP', 1200, 486, 20, PALETTE.white, 'center');
+  label(ctx, '3.4 nm', 1200, 510, 20, PALETTE.white, 'center');
   // The second sloop as a VISIBLE ship (bug 5), not just a text label.
-  layout.sloop2 = drawSloop(ctx, 1180, 340, 0.55, 'black');
+  layout.sloop2 = drawSloop(ctx, 1180, 575, 0.55, 'black');
   const { x: ox, y: oy } = game.offset;
   ctx.save();
   ctx.translate(ox, oy);

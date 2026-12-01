@@ -1,19 +1,28 @@
-// Shot 3 — DUMP CARGO. The climax, per target 3: the ship heeled left
-// (moved to the left so the centre-bottom is open sea), the broadside
-// firing (arc + volley + flash), crates tumbling off the deck, the ship
-// panel in open sea middle-bottom, "−69" / "−29 ×2" in open sea at x~880
-// (clear of ship, sails and smoke — gap 5), and the BOARD HER? bar with
-// three real choices at the bottom. No HUD, no chart, no compass, no
-// island here: the target keeps this shot to the battle itself.
+// Shot 3 — DUMP CARGO. The climax, per target 3: the PAINTED ship
+// (bg-battle) IS the hero — the code ship is hidden, never drawn on
+// top of the painted one (that was the doubling bug). The broadside
+// firing (arc + volley + flash from the painted muzzle), the painted
+// crates tumbling off the deck (no code crates — that would double
+// them), the ship panel in open sea middle-bottom, "−69" / "−29 ×2"
+// in open sea at x~880, and the BOARD HER? bar with three real
+// choices at the bottom. The painted red-sailed ship at the far right
+// IS the crimson sloop (Morrow) — no code crimson or 2nd sloop is
+// drawn here: the painted enemy + the ship panel + the damage numbers
+// + the boarding bar leave no clean spot for code sloops without
+// overlap (the 2nd sloop is shown in shot 1, on the waterline).
 import { SHIP_NAME, CANON } from './state.js';
 import { PALETTE, headline, label, pill, rr } from './theme.js';
 import { drawSea } from './sea.js';
 import { drawRain, drawLightning } from './storm.js';
-import { drawShip } from './ship.js';
-import { drawSloop } from './sloop.js';
 import { drawArc } from './arc.js';
-import { drawCrates } from './crates.js';
+import { breadthBar, enemyBehaviourPanel } from './panels.js';
 import { drawBurst, drawVolley } from './feel.js';
+
+// Painted muzzle (measured from bg-battle.png, brightest flash pixel):
+// img (394,456) -> canvas (367,507). The arc + volley start here.
+// Painted hero bbox (canvas): sails + hull, img x 60-420 y 50-580.
+const PAINTED_MUZZLE = [367, 507];
+const PAINTED_SHIP = { x: -4, y: 55, w: 400, h: 589, bow: PAINTED_MUZZLE };
 
 // Ship panel in open sea (target 3): name, gold, hull bar, cargo, ports.
 function shipPanel(ctx, state) {
@@ -76,29 +85,38 @@ export function renderBattle(ctx, game) {
   drawSea(ctx, 1280, 800, time, state.seed, state.phase);
   drawRain(ctx, 1280, 800, time, 70);
   drawLightning(ctx, 1008, 160, time);
+  layout.breadthBar = breadthBar(ctx, state);
   const { x: ox, y: oy } = game.offset;
   ctx.save();
   ctx.translate(ox, oy);
-  layout.ship = drawShip(ctx, 200, 560, state.heel, 1);
-  const muzzle = layout.ship.bow;
-  layout.arc = drawArc(ctx, muzzle, [690, 330], state.heel);
-  layout.sloop = drawSloop(ctx, 880, 430, 1.0, 'crimson');
-  label(ctx, 'CRIMSON SLOOP', 880, 478, 20, PALETTE.white, 'center');
-  layout.sloop2 = drawSloop(ctx, 1130, 230, 0.75, 'black');
-  label(ctx, '2ND SLOOP 3.4 nm', 1130, 270, 19, PALETTE.white, 'center');
-  label(ctx, 'HOLDS FIRE', 1130, 294, 19, PALETTE.white, 'center');
+  // No code hero ship: the painted ship IS the hero. No code sloops:
+  // the painted red-sailed ship IS the crimson sloop, and the painted
+  // crates are the dumped cargo (no code crates — that would double).
+  layout.ship = PAINTED_SHIP;
+  layout.sloop = null;
+  layout.sloop2 = null;
+  layout.crates = null;
+  // Arc from the painted muzzle to the rings. The volley tracks it.
+  layout.arc = drawArc(ctx, PAINTED_MUZZLE, [690, 330], state.heel);
   drawVolley(ctx, game.feel);
   for (const b of game.feel.bursts) drawBurst(ctx, b);
-  // Crates tumbling off the deck, in the water at the ship's side.
-  layout.crates = drawCrates(ctx, 15, 650, 6, 44);
   ctx.restore();
-  layout.headline = headline(ctx, 'DUMP CARGO', 700, 92, 74, PALETTE.cream);
-  layout.struck = pill(ctx, 700, 140, 'STRUCK — FLEEING · PRIZE +1,400g', {
+  layout.headline = headline(ctx, 'DUMP CARGO', 700, 122, 74, PALETTE.cream);
+  // Goal chain (between the headline and STRUCK): the current goal.
+  label(ctx, 'GOAL ▸ SEA LORD 1/6 MORROW — SINK THE SLOOP', 700, 145, 16, PALETTE.gold, 'center');
+  layout.struck = pill(ctx, 700, 170, 'STRUCK — FLEEING · PRIZE +1,400g', {
     fill: '#14202C', color: PALETTE.gold, stroke: PALETTE.gold, size: 20, h: 38,
   });
-  layout.dump = pill(ctx, 700, 190, 'DUMP → HEEL 20° to 9° · SPEED 7.8 to 8.4 kn', {
+  layout.dump = pill(ctx, 700, 220, 'DUMP → HEEL 20° to 9° · SPEED 7.8 to 8.4 kn', {
     fill: '#14202C', color: PALETTE.cream, stroke: PALETTE.gold, size: 20, h: 38,
   });
+  // Enemy behaviour panel (open sky right, near the painted enemy):
+  // the crimson sloop's true FSM rules from ai.js.
+  layout.behaviour = enemyBehaviourPanel(ctx, 855, 280);
+  // Guns status line (bottom-left, below the painted crates, above
+  // the boarding bar): 5 balls per volley (feel.js), reload + powder
+  // from live state (1 powder = 1 volley).
+  label(ctx, `5 BALLS / VOLLEY · RELOAD ${state.reload.toFixed(1)}s · POWDER FOR ${state.powder} VOLLEYS`, 12, 718, 16, PALETTE.gold, 'left');
   layout.shipPanel = shipPanel(ctx, state);
   // Damage numbers in open sea at x~880, clear of ship, sails and smoke.
   ctx.save();
