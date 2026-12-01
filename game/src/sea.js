@@ -1,67 +1,66 @@
-// The sea: per-phase AI backdrops (bg-sail/port/battle/tally) as the far
-// layer, code-drawn swell and foam as the near layer, and a dusk gradient
-// up top so cream HUD stays readable. Depth in two layers, never one flat
-// colour. Falls back to the plain dusk-sea painting when a phase backdrop
-// has not loaded yet.
-import { PALETTE } from './theme.js';
+// sea.js — the water and sky the painted backgrounds sit on.
+// The backgrounds are paintings; this file is the sea beneath them. It does
+// two jobs: (1) a sunset-to-teal gradient that fills the canvas first, so the
+// small gaps left by the background's fit (the top strip, the bottom strip)
+// read as sky and sea instead of black bars; (2) foreground waves and sun
+// glitter drawn OVER the painting, which give the frame its depth (the third
+// layer: sky, ship, foreground water).
 
-const bgByPhase = {};
-let bgImage = null;
-let bgReady = false;
-
-export function loadBackground(src) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => { bgImage = img; bgReady = true; resolve(true); };
-    img.onerror = () => resolve(false);
-    img.src = src;
-  });
+// The gradient: amber sunset at the top, a hazy horizon band, deep teal sea.
+// It matches the painted palette, so where the painting ends the gradient
+// continues it instead of cutting it.
+export function paintSkySea(ctx, w, h) {
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, '#E8912D');
+  g.addColorStop(0.32, '#C97A2E');
+  g.addColorStop(0.44, '#8A5A34');
+  g.addColorStop(0.52, '#0E4A52');
+  g.addColorStop(1.0, '#082E36');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
 }
 
-export function loadBackgrounds(map) {
-  const jobs = Object.entries(map).map(([phase, src]) => new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => { bgByPhase[phase] = img; resolve(true); };
-    img.onerror = () => resolve(false);
-    img.src = src;
-  }));
-  return Promise.all(jobs);
-}
-
-export function drawSea(ctx, w, h, time, rngSeed, phase) {
-  const img = (phase && bgByPhase[phase]) || (bgReady ? bgImage : null);
-  if (img) {
-    const scale = Math.max(w / img.width, h / img.height);
-    const dw = img.width * scale;
-    const dh = img.height * scale;
-    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
-  } else {
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#1B2340');
-    g.addColorStop(0.45, '#27335C');
-    g.addColorStop(0.62, '#0B2E33');
-    g.addColorStop(1, '#07222A');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-  }
-  // Dusk shade up top: the HUD sits on it.
-  const shade = ctx.createLinearGradient(0, 0, 0, 260);
-  shade.addColorStop(0, 'rgba(10,12,30,0.55)');
-  shade.addColorStop(1, 'rgba(10,12,30,0)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, w, 260);
-  // Near-layer swell: slow foam arcs drifting with time.
+// Foreground wave arcs: thin white crescents along the bottom of the frame.
+// They are the nearest layer (in front of the painted sea), so the picture
+// gains depth instead of ending flat at the bottom edge.
+export function drawWaves(ctx, timeMs, width, height, count = 7) {
   ctx.save();
-  ctx.strokeStyle = 'rgba(242,230,201,0.28)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 14; i++) {
-    const x = ((i * 173 + rngSeed * 7 + time * 12) % (w + 240)) - 120;
-    const y = 470 + ((i * 97) % 300);
+  ctx.strokeStyle = 'rgba(240, 248, 250, 0.5)';
+  ctx.lineWidth = 2;
+  const t = timeMs / 1000;
+  for (let i = 0; i < count; i++) {
+    const y = height - 26 - i * 16 - Math.sin(t * 0.9 + i * 1.7) * 4;
+    const x = ((i * 197 + 60) % (width - 220)) + 40;
+    const w = 90 + ((i * 53) % 90);
     ctx.beginPath();
-    ctx.arc(x, y, 42 + (i % 3) * 18, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(x + w / 2, y + 14, w / 2, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
   }
   ctx.restore();
 }
 
-export { PALETTE };
+// Sun glitter: a widening band of short golden dashes on the water under the
+// sun. The painted sun sits near (640, 300); the glitter runs from it down
+// to the bottom edge, so the light has a path across the sea.
+export function drawGlitter(ctx, sunX, sunTopY, width, height, timeMs) {
+  ctx.save();
+  const t = timeMs / 1000;
+  for (let row = 0; row < 9; row++) {
+    const y = sunTopY + 40 + row * ((height - sunTopY - 40) / 9);
+    const half = 26 + row * 16;
+    const n = 3 + row;
+    for (let i = 0; i < n; i++) {
+      const fx = (i + 0.5) / n - 0.5;
+      const x = sunX + fx * half * 2 + Math.sin(t * 1.3 + row * 2.1 + i) * 6;
+      const len = 14 + ((row * 7 + i * 11) % 26);
+      const alpha = 0.22 + 0.28 * Math.abs(Math.sin(t * 0.8 + row + i * 1.3));
+      ctx.strokeStyle = `rgba(255, 210, 122, ${alpha.toFixed(2)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x - len / 2, y);
+      ctx.lineTo(x + len / 2, y);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}

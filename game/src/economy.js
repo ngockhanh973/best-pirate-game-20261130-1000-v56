@@ -1,39 +1,60 @@
-// The voyage ledger: every gold number in the tally is arithmetic on these
-// lines, and the same lines are what the port cards and battle pills quote.
-import { CANON } from './state.js';
+// economy.js — the trade goods of TIDEWRAKE and what each one costs the ship.
+// The loop is cargo-as-ballast: every crate you load makes the brig heel
+// further, and heel bends the cannon arc. So each good is not just a price,
+// it is a sailing penalty and a gun bonus the port cards print as numbers.
 
-export function prizeForHull(hull) {
-  return hull * CANON.prizePerHull;
-}
+export const GOODS = {
+  CACAO: {
+    key: 'CACAO',
+    label: 'CACAO',
+    unit: 'crates',
+    amount: 12,
+    price: 180,
+    heelTo: 20,
+    speedTo: 7.8,
+    goldTo: 1060,
+    blurb: 'Cheap cacao — load deep, sell far.',
+    lines: ['HEEL 14° → 20°', 'SPEED 9.2 → 7.8 kn', 'GOLD → 1,060'],
+  },
+  POWDER: {
+    key: 'POWDER',
+    label: 'POWDER',
+    unit: 'kegs',
+    amount: 8,
+    price: 140,
+    heelTo: 17,
+    reloadTo: 1.6,
+    blurb: 'Dry powder — the guns stay hungry.',
+    lines: ['RELOAD 3.6s → 1.6s', 'HEEL 14° → 17°', 'AMMO FOR 8 VOLLEYS'],
+  },
+  CREW: {
+    key: 'CREW',
+    label: 'CREW',
+    unit: 'hands',
+    amount: 6,
+    price: 200,
+    heelTo: 14,
+    reloadTo: 2.6,
+    speedTo: 9.8,
+    blurb: 'Six more hands — the guns never sleep.',
+    lines: ['RELOAD 3.6s → 2.6s', 'SPEED 9.2 → 9.8 kn', 'WAGES +60g A VOYAGE'],
+  },
+};
 
-export function cargoSaleGold(crates) {
-  return crates * 35 + 2 * 5;
-}
+// The three port cards, in the order the player picks them (keys 1/2/3).
+export const PORT_CARDS = [GOODS.CACAO, GOODS.POWDER, GOODS.CREW];
 
-export function wagesGold(hands) {
-  return hands * CANON.wagePerHand;
-}
+// Wages: every hand aboard is paid at the tally. 24 hands at 10g a hand.
+export const WAGE_PER_HAND = 10;
 
-export function ledgerRows() {
-  return [
-    { label: 'START GOLD', value: `+${CANON.goldStart.toLocaleString('en-US')}` },
-    { label: 'PORT: CACAO', value: `-${CANON.portCost}` },
-    { label: 'PRIZE', value: `+${CANON.prizeGold.toLocaleString('en-US')}` },
-    { label: `CARGO SOLD ${CANON.cargoCrates} crates`, value: `+${CANON.cargoGold}` },
-    { label: `CREW WAGES ${CANON.crewHands} hands`, value: `-${CANON.wageGold}` },
-  ];
-}
+// Cargo sold at the tally: the 18 crates dumped/sold after the battle.
+export const CARGO_SOLD_CRATES = 18;
+export const CARGO_SOLD_GOLD = 640;
 
-export function finalGold() {
-  return CANON.goldStart - CANON.portCost + CANON.prizeGold
-    + CANON.cargoGold - CANON.wageGold;
-}
+// The prize for sinking Morrow's CRIMSON SLOOP.
+export const PRIZE_GOLD = 1400;
 
-export function checkLedger() {
-  const prizeOk = prizeForHull(CANON.prizeHull) === CANON.prizeGold;
-  const cargoOk = cargoSaleGold(CANON.cargoCrates) === CANON.cargoGold;
-  const wageOk = wagesGold(CANON.crewHands) === CANON.wageGold;
-  const finalOk = finalGold() === CANON.goldFinal;
-  const netOk = (CANON.prizeGold + CANON.cargoGold - CANON.wageGold - CANON.portCost) === CANON.netGold;
-  return { prizeOk, cargoOk, wageOk, finalOk, netOk };
+// Gold formatting: 1,240 — the screenshots print it with a thousands comma.
+export function gold(n) {
+  return n.toLocaleString('en-US');
 }

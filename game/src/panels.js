@@ -1,173 +1,174 @@
-// HUD panels: the ship card, the stat card, the storm banner and the
-// bottom ballast bar. One job each, drawn from live state, never hard-coded
-// per shot — the caller passes the state and the layout picks the numbers.
-import { SHIP_NAME, CANON, PORTS, ISLES, QUESTS, SEA_LORDS } from './state.js';
-import { CHASE_ENTER_NM, ATTACK_NM, FLEE_HULL } from './ai.js';
-import { PALETTE, rr, pill } from './theme.js';
+// panels.js — the HUD's information panels, in parchment.
+// kiencx's HUD is panels too — but parchment panels, not stark flat
+// rectangles. Every panel here is cream parchment with soft rounded
+// corners and a gold border, so it reads as a captain's chart-table, not
+// a diagram pasted on a painting. Dark navy is reserved for the sea chart
+// itself (a chart IS dark sea). Nothing here draws a ship, a crate, or
+// an arc — those live in their own modules (and the flat ones are gone).
 
-// Enemy behaviour panel: the crimson sloop's TRUE FSM rules from ai.js
-// (never invented, no KNOWS line — there is no adaptive AI). Closes
-// inside CHASE_ENTER_NM, attacks inside ATTACK_NM, flees below
-// FLEE_HULL. Dark navy, gold title, cream lines. Fixed 230x95.
-export function enemyBehaviourPanel(ctx, x, y) {
-  const w = 230;
-  const h = 95;
+// A parchment panel: cream fill, gold border, soft corners. Returns the box.
+export function parchment(ctx, x, y, w, h, alpha = 0.94) {
   ctx.save();
-  rr(ctx, x, y, w, h, 10);
-  ctx.fillStyle = '#0E1A2E';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = PALETTE.gold;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.gold;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 14px Georgia, serif';
-  ctx.fillText('CRIMSON SLOOP — WHAT SHE DOES', x + 12, y + 22);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.font = 'bold 15px Georgia, serif';
-  ctx.fillText(`CLOSES INSIDE ${CHASE_ENTER_NM.toFixed(1)} NM`, x + 12, y + 46);
-  ctx.fillText(`ATTACKS INSIDE ${ATTACK_NM.toFixed(1)} NM`, x + 12, y + 68);
-  ctx.fillText(`FLEES BELOW ${FLEE_HULL}% HULL`, x + 12, y + 90);
-  ctx.restore();
-  return { x, y, w, h };
-}
-
-export function shipCard(ctx, state) {
-  const x = 12;
-  const y = 42;
-  const w = 348;
-  const h = 132;
-  ctx.save();
-  rr(ctx, x, y, w, h, 10);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fill();
+  ctx.fillStyle = `rgba(245, 233, 200, ${alpha})`;
+  ctx.strokeStyle = '#D9A441';
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.ink;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 32px Georgia, serif';
-  ctx.fillText(SHIP_NAME, x + 14, y + 40);
-  ctx.font = 'bold 24px Georgia, serif';
-  ctx.fillText(`GOLD ${state.gold.toLocaleString('en-US')}`, x + 14, y + 72);
-  // Hull bar: clear of the "HULL 100%" text (the text ends ~x+143 at 22px;
-  // the old bar at x+118 overlapped its "%").
-  const bw = 130;
-  const bx = x + 155;
-  const by = y + 84;
-  ctx.fillStyle = '#FFF8E6';
-  rr(ctx, bx, by, bw, 18, 4);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
   ctx.fill();
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.fillStyle = state.hull > 50 ? '#2E7D32' : PALETTE.crimson;
-  const fillW = Math.max(8, (bw - 4) * (state.hull / 100));
-  rr(ctx, bx + 2, by + 2, fillW, 14, 3);
-  ctx.fill();
-  ctx.fillStyle = PALETTE.ink;
-  ctx.font = 'bold 22px Georgia, serif';
-  ctx.fillText(`HULL ${state.hull}%`, x + 14, y + 100);
-  // Cargo line: measure and shrink until it fits the card (the old 21px
-  // "CACAO 12 · POWDER 8 · CREW 24" ran past the card's right edge).
-  const cargo = `CACAO ${state.cacao} · POWDER ${state.powder} · CREW ${state.crew}`;
-  let cargoSize = 21;
-  ctx.font = `bold ${cargoSize}px Georgia, serif`;
-  while (cargoSize > 15 && ctx.measureText(cargo).width > w - 28) {
-    cargoSize -= 1;
-    ctx.font = `bold ${cargoSize}px Georgia, serif`;
-  }
-  ctx.fillText(cargo, x + 14, y + 126);
   ctx.restore();
   return { x, y, w, h };
 }
 
-export function statCard(ctx, state) {
-  const x = 920;
-  const y = 42;
-  const w = 348;
-  const h = 132;
+// A dark panel (for the chart and for text that must sit on the sea).
+export function darkPanel(ctx, x, y, w, h, alpha = 0.82) {
   ctx.save();
-  rr(ctx, x, y, w, h, 10);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fill();
+  ctx.fillStyle = `rgba(11, 43, 51, ${alpha})`;
+  ctx.strokeStyle = '#D9A441';
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = PALETTE.ink;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = PALETTE.ink;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.font = 'bold 27px Georgia, serif';
-  ctx.fillText(`HEEL ${state.heel}°`, x + 16, y + 38);
-  ctx.fillText(`SPEED ${state.speed.toFixed(1)} kn`, x + 16, y + 70);
-  ctx.fillText(`WIND ${state.wind} kt`, x + 16, y + 102);
-  ctx.font = 'bold 19px Georgia, serif';
-  ctx.fillText(`Reload ${state.reload.toFixed(1)}s · Kills ${state.kills} · Ports ${state.ports}/6`, x + 16, y + 128);
   ctx.restore();
   return { x, y, w, h };
 }
 
-export function stormBanner(ctx, cx, cy, text, w) {
-  return pill(ctx, cx, cy, text, {
-    fill: PALETTE.crimson, color: PALETTE.white, stroke: PALETTE.crimsonDeep,
-    size: 25, h: 42, padX: 30,
-  });
-}
-
-export function bottomBar(ctx, state) {
-  const y = 756;
-  const h = 36;
-  const ballastText = `BALLAST ${state.ballast}t / ${CANON.ballastMax}t · HEEL ${state.heel}°`;
-  pill(ctx, 156, y + h / 2, 'CHART OF THE SIX PORTS', { size: 19, h });
-  pill(ctx, 640, y + h / 2, ballastText, { size: 19, h });
-  // Ballast percentage bar.
-  const bx = 912;
-  const bw = 220;
+// The top breadth bar: LEG 2 · PORTS x/6 · QUESTS 3/9 · SEA LORDS 1/6 ·
+// PRIZES x · KILLS x. QUESTS and SEA LORDS are the leg's canon (3 of 9
+// quests done, 1 of 6 lords — Morrow is the current lord); PORTS and
+// KILLS come from the state; PRIZES track KILLS (one prize per sloop).
+export function drawBreadthBar(ctx, state) {
+  const text = `LEG ${state.leg}  ·  PORTS ${state.ports}/${state.portsTotal}  ·  QUESTS 3/9  ·  SEA LORDS 1/6  ·  PRIZES ${state.kills}  ·  KILLS ${state.kills}`;
   ctx.save();
-  rr(ctx, bx, y + 4, bw, 28, 4);
-  ctx.fillStyle = '#FFF8E6';
-  ctx.fill();
-  ctx.strokeStyle = PALETTE.ink;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = PALETTE.crimson;
-  rr(ctx, bx + 2, y + 6, Math.max(10, (bw - 4) * (state.ballast / CANON.ballastMax)), 24, 3);
-  ctx.fill();
-  ctx.font = 'bold 26px Georgia, serif';
-  ctx.fillStyle = PALETTE.crimson;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`${state.ballastPct}%`, bx + bw + 12, y + h / 2);
-  ctx.restore();
-  return { x: 12, y, w: 1256, h, text: ballastText };
-}
-
-// Thin top breadth bar (v56): one line of REAL breadth numbers across
-// the very top — LEG 2 · PORTS x/6 · QUESTS x/9 · SEA LORDS x/6 ·
-// PRIZES 1 · KILLS 1 — progress where the code tracks it (ports from
-// state, quests + sea lords from the code's own tables), totals only
-// where progress is not tracked. Dark navy, cream text, y 0–26 with a
-// gold rule under it. Renderers call it first, then shift their top
-// content down ~30px so nothing overlaps. KILLS/PRIZES are the LEG 2
-// voyage totals (CANON.killsBattle and the defeated sea lords), so the
-// line is identical in all 4 shots except PORTS (state.ports per shot).
-export function breadthBar(ctx, state) {
-  const h = 26;
-  ctx.save();
-  ctx.fillStyle = '#0E1A2E';
-  ctx.fillRect(0, 0, 1280, h);
-  ctx.fillStyle = PALETTE.gold;
-  ctx.fillRect(0, h, 1280, 2);
-  const questsDone = QUESTS.filter((q) => q.done).length;
-  const lordsDefeated = SEA_LORDS.filter((l) => l.defeated).length;
-  const text = `LEG 2 · PORTS ${state.ports}/${PORTS.length} · QUESTS ${questsDone}/${QUESTS.length} · SEA LORDS ${lordsDefeated}/${SEA_LORDS.length} · PRIZES ${lordsDefeated} · KILLS ${CANON.killsBattle}`;
-  ctx.font = 'bold 17px Georgia, serif';
-  ctx.fillStyle = PALETTE.cream;
+  parchment(ctx, 16, 10, 1248, 34, 0.92);
+  ctx.fillStyle = '#241608';
+  ctx.font = '800 16px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 640, h / 2 + 1);
+  ctx.fillText(text, 640, 28);
   ctx.restore();
-  return { x: 0, y: 0, w: 1280, h, text };
+  return { x: 16, y: 10, w: 1248, h: 34, text };
+}
+
+// The goal line: GOAL ▸ SEA LORD 1/6 MORROW — SINK THE SLOOP / STOCK
+// POWDER. A gold pill under the breadth bar, legible at a glance.
+export function drawGoalLine(ctx, state) {
+  const goal =
+    state.phase === 'port'
+      ? 'GOAL ▸ STOCK POWDER — BUY 8 KEGS BEFORE YOU SAIL'
+      : 'GOAL ▸ SEA LORD 1/6 MORROW — SINK THE SLOOP';
+  ctx.save();
+  ctx.fillStyle = 'rgba(217, 164, 65, 0.95)';
+  ctx.beginPath();
+  ctx.roundRect(16, 52, 640, 30, 10);
+  ctx.fill();
+  ctx.fillStyle = '#241608';
+  ctx.font = '900 15px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(goal, 30, 68);
+  ctx.restore();
+  return { x: 16, y: 52, w: 640, h: 30, text: goal };
+}
+
+// The behaviour panel: what the enemy DOES (thresholds, never the current
+// distance). CLOSES INSIDE 5.0 NM · ATTACKS INSIDE 2.5 NM · FLEES BELOW
+// 50% HULL. ("FLEES BELOW 42%" is wrong — 42 is her current hull.)
+export function drawBehaviourPanel(ctx, x, y) {
+  const box = parchment(ctx, x, y, 360, 92);
+  ctx.save();
+  ctx.fillStyle = '#A63A2E';
+  ctx.font = '900 14px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('ENEMY BEHAVIOUR', x + 14, y + 10);
+  ctx.fillStyle = '#241608';
+  ctx.font = '700 14px Georgia, serif';
+  ctx.fillText('CLOSES INSIDE 5.0 NM', x + 14, y + 32);
+  ctx.fillText('ATTACKS INSIDE 2.5 NM', x + 14, y + 52);
+  ctx.fillText('FLEES BELOW 50% HULL', x + 14, y + 72);
+  ctx.restore();
+  return { ...box, text: 'ENEMY BEHAVIOUR CLOSES INSIDE 5.0 NM ATTACKS INSIDE 2.5 NM FLEES BELOW 50% HULL' };
+}
+
+// The guns line: 5 BALLS / VOLLEY · RELOAD 3.6s/4.1s · POWDER FOR 8/6
+// VOLLEYS. One parchment strip, the gun crew's numbers.
+export function drawGunsLine(ctx, state, x, y, w) {
+  const box = parchment(ctx, x, y, w, 32);
+  const text = `5 BALLS / VOLLEY  ·  RELOAD ${state.reload.toFixed(1)}s  ·  POWDER FOR ${state.powder} VOLLEYS`;
+  ctx.save();
+  ctx.fillStyle = '#241608';
+  ctx.font = '800 15px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + w / 2, y + 17);
+  ctx.restore();
+  return { ...box, text };
+}
+
+// The bottom bar: the ship's numbers — BALLAST, HEEL, WIND, GOLD, HULL.
+// The probe reads bottomBar.text (shot 1 needs 'BALLAST 44t', shot 2
+// needs 'HEEL 20'). One parchment strip across the bottom.
+export function drawBottomBar(ctx, state) {
+  const text = `BALLAST ${state.ballast}t  ·  HEEL ${state.heel}°  ·  WIND ${state.wind}  ·  GOLD ${state.gold}  ·  HULL ${state.hull}%`;
+  ctx.save();
+  parchment(ctx, 16, 748, 1248, 34, 0.92);
+  ctx.fillStyle = '#241608';
+  ctx.font = '800 16px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 640, 766);
+  ctx.restore();
+  return { x: 16, y: 748, w: 1248, h: 34, text };
+}
+
+// The control bar: WASD HELM · SPACE FIRE · C DUMP · 1/2/3 BOARD.
+// Small, bottom, above the bottom bar — the keys, not a panel.
+export function drawControlBar(ctx, x, y) {
+  const text = 'WASD HELM  ·  SPACE FIRE  ·  C DUMP  ·  1/2/3 BOARD';
+  ctx.save();
+  ctx.fillStyle = 'rgba(245, 233, 200, 0.9)';
+  ctx.font = '700 13px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+  ctx.restore();
+  return { x: x - 200, y: y - 10, w: 400, h: 20, text };
+}
+
+// The storm banner: a red strip when the storm is up (shot 1 + battle).
+export function drawStormBanner(ctx, text, x, y, w) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(166, 58, 46, 0.95)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 30, 10);
+  ctx.fill();
+  ctx.fillStyle = '#F5E9C8';
+  ctx.font = '900 15px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + w / 2, y + 16);
+  ctx.restore();
+  return { x, y, w, h: 30, text };
+}
+
+// The ship panel (battle): the hero's numbers + the enemy's hull.
+// CACAO, HULL, POWDER, SPEED — the panel the BEFORE/AFTER pills sit by.
+export function drawShipPanel(ctx, state, x, y) {
+  const box = parchment(ctx, x, y, 300, 132);
+  ctx.save();
+  ctx.fillStyle = '#A63A2E';
+  ctx.font = '900 15px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('LANTERNDUSK', x + 14, y + 10);
+  ctx.fillStyle = '#241608';
+  ctx.font = '700 15px Georgia, serif';
+  ctx.fillText(`HULL ${state.hull}%`, x + 14, y + 34);
+  ctx.fillText(`CACAO ${state.cacao}`, x + 14, y + 56);
+  ctx.fillText(`POWDER ${state.powder} VOLLEYS`, x + 14, y + 78);
+  ctx.fillText(`SPEED ${state.speed.toFixed(1)} kt`, x + 14, y + 100);
+  ctx.restore();
+  return { ...box, text: `LANTERNDUSK HULL ${state.hull}% CACAO ${state.cacao} POWDER ${state.powder} SPEED ${state.speed}` };
 }

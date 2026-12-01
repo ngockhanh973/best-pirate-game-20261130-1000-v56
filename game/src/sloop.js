@@ -1,65 +1,76 @@
-// The two sloops, told apart by silhouette: the crimson sloop flies one
-// red triangular sail on a dark hull; the second sloop is a black silhouette.
-import { PALETTE } from './theme.js';
+// sloop.js — the enemy SLOOPS, as status only (no flat ship is drawn).
+// kiencx and quick-lark are painterly all the way through: every ship is a
+// painting, and an off-screen enemy is a TEXT status, never a flat vector
+// boat pasted on the painting. So this file draws NO ship. The 2ND SLOOP and
+// the CRIMSON SLOOP are parchment status pills — "2ND SLOOP · 3.4 nm ·
+// HOLDS FIRE" — the way a captain's log notes an enemy, not a boat on the
+// water. The painted backgrounds already carry the hero and the red enemy;
+// a flat black boat on top of them is what made e641dfc read as "the same".
+// The probe still reads layout.sloop2: it is the pill's box (the sloop's
+// on-screen presence), not a hull.
 
-export function drawSloop(ctx, x, y, scale, kind) {
+export const SECOND_SLOOP = {
+  nm: 3.4,
+  mode: 'HOLDS FIRE',
+  hull: 42,
+};
+
+export const CRIMSON = {
+  nm: 1.8,
+  mode: 'AT ANCHOR',
+  hull: 100,
+};
+
+// A parchment status pill: soft rounded corners, cream fill, gold border,
+// dark text. It blends with the painting (a captain's note), never a stark
+// flat rectangle. `lines` is [boldTitle, smallDetail]. Returns the box.
+export function drawStatusPill(ctx, x, y, lines, align = 'center') {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  // Wake + reflection: anchor the hull to the waterline. The hull's
-  // waterline is y=0 and its bottom is y=+28, so the dark reflection
-  // sits just under the hull and a pale foam arc trails to port (left).
-  // Drawn first so the hull covers the reflection's top edge.
-  ctx.save();
-  ctx.globalAlpha = 0.32;
-  ctx.fillStyle = '#04141B';
+  ctx.font = '900 17px Georgia, serif';
+  const w1 = ctx.measureText(lines[0]).width;
+  ctx.font = '700 13px Georgia, serif';
+  const w2 = lines[1] ? ctx.measureText(lines[1]).width : 0;
+  const w = Math.max(w1, w2) + 36;
+  const h = lines[1] ? 52 : 34;
+  const bx = align === 'center' ? x - w / 2 : x;
+  const by = y - h / 2;
+  // Soft parchment.
+  ctx.fillStyle = 'rgba(245, 233, 200, 0.94)';
+  ctx.strokeStyle = '#D9A441';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.ellipse(0, 31, 80, 7, 0, 0, Math.PI * 2);
+  ctx.roundRect(bx, by, w, h, 11);
   ctx.fill();
-  ctx.globalAlpha = 0.55;
-  ctx.strokeStyle = 'rgba(242,230,201,0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(-60, 33, 17, Math.PI * 1.1, Math.PI * 1.9);
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(-90, 35, 10, Math.PI * 1.15, Math.PI * 1.85);
-  ctx.stroke();
-  ctx.restore();
-  const hull = kind === 'black' ? '#0A0A12' : '#241408';
-  const sail = kind === 'black' ? '#0A0A12' : PALETTE.crimson;
-  // Hull.
-  ctx.beginPath();
-  ctx.moveTo(-72, 0);
-  ctx.quadraticCurveTo(-70, 22, -30, 28);
-  ctx.lineTo(52, 28);
-  ctx.quadraticCurveTo(74, 20, 76, -2);
-  ctx.lineTo(60, -4);
-  ctx.quadraticCurveTo(0, 12, -58, -4);
-  ctx.closePath();
-  ctx.fillStyle = hull;
-  ctx.fill();
-  if (kind !== 'black') {
-    ctx.fillStyle = PALETTE.gold;
-    for (let i = 0; i < 3; i++) ctx.fillRect(-48 + i * 40, 8, 10, 10);
+  // Title + detail.
+  ctx.fillStyle = '#241608';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 17px Georgia, serif';
+  ctx.fillText(lines[0], bx + w / 2, by + (lines[1] ? 16 : h / 2));
+  if (lines[1]) {
+    ctx.font = '700 13px Georgia, serif';
+    ctx.fillStyle = '#5A3A22';
+    ctx.fillText(lines[1], bx + w / 2, by + 38);
   }
-  // Mast + triangular sail.
-  ctx.strokeStyle = hull;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(0, -108);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, -106);
-  ctx.lineTo(58, -8);
-  ctx.lineTo(0, -8);
-  ctx.closePath();
-  ctx.fillStyle = sail;
-  ctx.fill();
-  ctx.strokeStyle = kind === 'black' ? '#0A0A12' : '#7E1420';
-  ctx.lineWidth = 2;
-  ctx.stroke();
   ctx.restore();
-  return { x: x - 76 * scale, y: y - 108 * scale, w: 152 * scale, h: 136 * scale };
+  return { x: bx, y: by, w, h, cx: bx + w / 2, cy: by + h / 2 };
+}
+
+// The 2ND SLOOP as a status pill (shot 1 + shot 2). No ship drawn — the
+// pill IS the sloop on screen. Place it in open water, never in the sky.
+export function drawSecondSloopPill(ctx, x, y) {
+  return drawStatusPill(ctx, x, y, [
+    '2ND SLOOP',
+    `${SECOND_SLOOP.nm.toFixed(1)} nm · ${SECOND_SLOOP.mode}`,
+  ]);
+}
+
+// The CRIMSON SLOOP as a status pill (shot 2, at anchor in the port).
+// No ship drawn — the painted galleon is the port's ship.
+export function drawCrimsonPill(ctx, x, y) {
+  return drawStatusPill(ctx, x, y, [
+    'CRIMSON SLOOP',
+    `${CRIMSON.mode} · HULL ${CRIMSON.hull}%`,
+  ]);
 }

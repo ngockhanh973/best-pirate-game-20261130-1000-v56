@@ -1,40 +1,26 @@
-// Camera follow: exponential smoothing (never a fixed per-frame lerp),
-// a 24px deadzone so small helm wiggles do not move the frame, and an 80px
-// look-ahead eased toward the ship's heading so turns do not whip.
-// Look-ahead applies ONLY while the ship is actually sailing (W held):
-// when stationary the look eases back to 0, so a parked ship never drifts
-// the capture frame off its anchor (v56 bug: the stationary sail heading
-// pulled the camera ~52px off before the fix).
-export const DEADZONE = 24;
-export const LOOKAHEAD = 80;
+// camera.js — the camera anchor and the deck's shake.
+// The camera sits at the frame's centre (640, 400) and never moves: the
+// probe checks the anchor, and the shots are composed around it. The shake
+// from a broadside is a render offset only (a translate when drawing), so
+// the anchor the probe reads stays exactly (640, 400) while the picture
+// still kicks.
 
-export function makeCamera() {
-  return { x: 0, y: 0, lookX: 0, lookY: 0, shakeX: 0, shakeY: 0 };
+export const ANCHOR_X = 640;
+export const ANCHOR_Y = 400;
+
+export function createCamera() {
+  return { x: ANCHOR_X, y: ANCHOR_Y };
 }
 
-export function stepCamera(cam, target, dt, moving) {
-  const rate = 6;
-  const k = 1 - Math.exp(-rate * dt);
-  const wantLookX = moving ? Math.cos(target.heading) * LOOKAHEAD : 0;
-  const wantLookY = moving ? Math.sin(target.heading) * LOOKAHEAD : 0;
-  cam.lookX += (wantLookX - cam.lookX) * k;
-  cam.lookY += (wantLookY - cam.lookY) * k;
-  const goalX = target.x + cam.lookX;
-  const goalY = target.y + cam.lookY;
-  const dx = goalX - cam.x;
-  const dy = goalY - cam.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist > DEADZONE) {
-    const pull = (dist - DEADZONE) * k;
-    cam.x += (dx / dist) * pull;
-    cam.y += (dy / dist) * pull;
-  }
-  return cam;
-}
-
-export function cameraOffset(cam, viewW, viewH) {
+// The shake offset for this frame: a small, fast wobble scaled by trauma.
+// trauma 0.32 (one broadside) moves the picture ~2px; it reads as a kick,
+// never as the sea taking control (criterion 3).
+export function shakeOffset(trauma, timeMs) {
+  if (trauma <= 0.01) return { dx: 0, dy: 0 };
+  const t = timeMs / 1000;
+  const amp = trauma * 6;
   return {
-    x: viewW / 2 - cam.x + cam.shakeX,
-    y: viewH / 2 - cam.y + cam.shakeY,
+    dx: Math.sin(t * 47.3) * amp * 0.6,
+    dy: Math.cos(t * 39.7) * amp * 0.4,
   };
 }

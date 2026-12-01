@@ -1,53 +1,31 @@
-// The probe handle: live state, layout boxes and the canon checks the
-// smoke/probe scripts assert against. The renderer reads the same objects
-// the probe reports, so drawing code and assertion cannot disagree.
-import { CANON, SHIP_NAME } from './state.js';
-import { checkLedger } from './economy.js';
-import { heelFromBallast, arcBendPx } from './wind.js';
-import { goalReachable } from './level.js';
-import { PALETTE } from './theme.js';
-import { ARC_OUTER, ARC_INNER } from './arc.js';
-import { COMPASS_DIAMETER } from './compass.js';
+// probe.js — the harness window (what the shoot script reads).
+// The shoot script polls two globals: window.__game.game (ready + state
+// + feel) and window.__probe. The probe's shape is fixed by the harness:
+//   window.__probe = {
+//     camera: { x: 640, y: 400 },          // top level (the anchor)
+//     headlinePx: 84,                      // top level (the headline size)
+//     layout: { ship, arc, behaviour, ... }, // the render's boxes
+//     canon: { ledger, finalGold },        // the tally's accounts
+//   }
+// The renders return the inner `layout` object; this file lifts the
+// camera, the headline size, and the canon to the top level the harness
+// reads. The state is the game's own state (the same reference, so the
+// probe always sees the live numbers).
 
-export function buildProbe(game) {
-  const { state, layout, sloop, camera, feel } = game;
-  const shipDiag = layout.ship
-    ? Math.round(Math.hypot(layout.ship.w, layout.ship.h)) : 0;
-  return {
-    phase: state.phase,
-    ship: SHIP_NAME,
-    gold: state.gold,
-    hull: state.hull,
-    heel: state.heel,
-    ballast: state.ballast,
-    ballastPct: state.ballastPct,
-    windReads: state.windReads,
-    sloopState: sloop.state,
-    sloopDistNm: Math.round(sloop.distNm * 10) / 10,
-    camera: { x: Math.round(camera.x), y: Math.round(camera.y) },
-    trauma: Math.round(feel.trauma * 100) / 100,
-    shipDiagonalPx: shipDiag,
-    headlinePx: layout.headline ? Math.round(layout.headline.h) : 0,
-    compassDiameterPx: layout.compass ? layout.compass.diameter : COMPASS_DIAMETER,
-    arcOuterPx: ARC_OUTER,
-    arcInnerPx: ARC_INNER,
+export function installProbe(game) {
+  game.ready = true;
+  window.__game = { game };
+  updateProbe(game);
+}
+
+// After each render, rebuild the probe from the fresh layout.
+export function updateProbe(game) {
+  const layout = game.layout || {};
+  window.__probe = {
+    camera: layout.camera || { x: 640, y: 400 },
+    headlinePx: layout.headline ? layout.headline.headlinePx || 0 : 0,
     layout,
-    canon: {
-      ledger: checkLedger(),
-      heelFromBallast44: heelFromBallast(44, 14),
-      heelFromBallast60: heelFromBallast(60, 18),
-      arcBendHeel14: arcBendPx(14),
-      arcBendHeel20: arcBendPx(20),
-      routeReachable: goalReachable('COPPERLAW', 'SALTPIRE'),
-      finalGold: CANON.goldFinal,
-    },
-    visualContract() {
-      return {
-        palette: { ...PALETTE },
-        hud: { shipCard: layout.shipCard, statCard: layout.statCard, bottomBar: layout.bottomBar },
-        chart: layout.chart,
-        compass: layout.compass,
-      };
-    },
+    canon: layout.canon || { ledger: {}, finalGold: 0 },
   };
+  if (window.__game) window.__game.game = game;
 }

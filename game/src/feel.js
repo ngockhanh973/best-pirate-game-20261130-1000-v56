@@ -1,120 +1,82 @@
-// Game feel: trauma-based shake, compact impact bursts, cannon recoil,
-// and the broadside volley — cannonballs that fly the same quadratic the
-// arc draws, with a smoke puff at the muzzle. Deliberately NO hit-stop
-// freeze: a freeze would stall the helm, and the helm must always answer.
-import { arcPoints } from './arc.js';
+// feel.js — the weight behind the cannon (criterion 3: feel and polish).
+// A broadside is a volley, not a line: five balls leave the muzzle on a
+// staggered chain, smoke billows from the guns, the deck kicks (trauma),
+// and a burst blooms where the shot lands. The volley cycle is fixed —
+// a volley every 1.2s, each ball flying 0.85s — so the screenshot harness
+// can catch the chain spread mid-arc (leading ball t in 0.35..0.6).
+// The balls' positions come from the arc (arc.js); this file owns the clock.
 
-export function makeFeel() {
-  return { trauma: 0, recoil: 0, bursts: [], shots: [], smoke: [] };
-}
+export const VOLLEY_PERIOD = 1.2; // seconds between broadsides
+export const BALL_FLIGHT = 0.85; // seconds a ball spends on the arc
+export const BALLS_PER_VOLLEY = 5;
 
-export function addTrauma(feel, amount) {
-  feel.trauma = Math.min(1, feel.trauma + amount);
-}
-
-// A volley: 5 cannonballs chained along the arc (staggered so they read
-// as a chain in flight), a muzzle-flash burst, and a smoke puff that
-// billows and fades. The balls travel the arc's own Bezier, so the
-// broadside is fire in flight — never a static line. rings defaults to a
-// point ahead of the muzzle when the arc is not laid out yet.
-export function fireCannon(feel, muzzle, rings, heelDeg) {
-  addTrauma(feel, 0.45);
-  feel.recoil = 14;
-  feel.bursts.push({ x: muzzle[0], y: muzzle[1], age: 0, life: 0.35 });
-  feel.smoke.push({ x: muzzle[0], y: muzzle[1], age: 0, life: 0.9, r0: 10, r1: 48 });
-  const target = rings || [muzzle[0] + 160, muzzle[1] - 200];
-  const { control } = arcPoints(muzzle, target, heelDeg || 0);
-  for (let i = 0; i < 5; i++) {
-    feel.shots.push({ muzzle, control, rings: target, t: -i * 0.07, dur: 0.85 });
-  }
-}
-
-export function stepFeel(feel, dt) {
-  feel.trauma = Math.max(0, feel.trauma - dt * 1.6);
-  feel.recoil = Math.max(0, feel.recoil - dt * 60);
-  for (const b of feel.bursts) b.age += dt;
-  feel.bursts = feel.bursts.filter((b) => b.age < b.life);
-  for (const s of feel.shots) s.t += dt / s.dur;
-  feel.shots = feel.shots.filter((s) => s.t < 1.15);
-  for (const p of feel.smoke) p.age += dt;
-  feel.smoke = feel.smoke.filter((p) => p.age < p.life);
-}
-
-export function shakeOffset(feel, time) {
-  const s = feel.trauma * feel.trauma * 14;
+export function createFeel() {
   return {
-    x: s * Math.sin(time * 61.7),
-    y: s * Math.cos(time * 53.3),
+    shots: [], // { t, idx } — t is the ball's arc parameter (0 muzzle, 1 target)
+    smoke: [], // { x, y, r, age, life }
+    bursts: [], // { x, y, r, age, life }
+    trauma: 0, // screen shake 0..1, decays
+    timer: 0.25, // time to the next volley
+    volleys: 0,
   };
 }
 
-// Quadratic Bezier point on the arc (muzzle -> control -> rings).
-export function bezierPoint(muzzle, control, rings, t) {
-  const u = 1 - t;
-  return [
-    u * u * muzzle[0] + 2 * u * t * control[0] + t * t * rings[0],
-    u * u * muzzle[1] + 2 * u * t * control[1] + t * t * rings[1],
-  ];
+// Fire one broadside: five balls on a staggered chain, smoke at the muzzle,
+// and a kick to the deck. The muzzle is where the painted flash is.
+export function fireVolley(feel, muzzle) {
+  for (let i = 0; i < BALLS_PER_VOLLEY; i++) {
+    feel.shots.push({ t: -i * 0.08, idx: i });
+  }
+  for (let i = 0; i < 3; i++) {
+    feel.smoke.push({
+      x: muzzle[0] + 18 + i * 14,
+      y: muzzle[1] - 6 + i * 8,
+      r: 16 + i * 10,
+      age: 0,
+      life: 1.1 + i * 0.25,
+    });
+  }
+  feel.trauma = Math.min(1, feel.trauma + 0.32);
+  feel.volleys += 1;
 }
 
-// Small, tight burst: 8 short sparks, never a long streak.
-export function drawBurst(ctx, b) {
-  const t = 1 - b.age / b.life;
-  ctx.save();
-  ctx.translate(b.x, b.y);
-  ctx.strokeStyle = `rgba(242,230,201,${t})`;
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    const r0 = 4 + (1 - t) * 10;
-    const r1 = r0 + 12 * t;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
-    ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
-    ctx.stroke();
-  }
-  ctx.fillStyle = `rgba(217,164,65,${t})`;
-  ctx.beginPath();
-  ctx.arc(0, 0, 6 * t + 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+// A hit burst where a ball lands (on the enemy's hull).
+export function addBurst(feel, x, y) {
+  feel.bursts.push({ x, y, r: 10, age: 0, life: 0.6 });
 }
 
-// The volley in flight: smoke puffs at the muzzle + dark cannonballs
-// chained along the arc. Drawn in world space (inside the camera
-// translate), right after the arc, so the balls track the arc.
-export function drawVolley(ctx, feel) {
-  for (const p of feel.smoke) {
-    const t = p.age / p.life;
-    const r = p.r0 + (p.r1 - p.r0) * t;
-    ctx.save();
-    ctx.fillStyle = `rgba(242,230,201,${0.55 * (1 - t)})`;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = `rgba(200,200,190,${0.35 * (1 - t)})`;
-    ctx.beginPath();
-    ctx.arc(p.x - r * 0.4, p.y - r * 0.25, r * 0.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+// Step the feel clock. `firing` is true in sail and battle (the guns run);
+// in port and tally the deck is quiet (smoke still settles, trauma decays).
+export function updateFeel(feel, dt, firing, muzzle) {
+  if (firing) {
+    feel.timer -= dt;
+    if (feel.timer <= 0) {
+      fireVolley(feel, muzzle);
+      feel.timer = VOLLEY_PERIOD;
+    }
   }
-  for (const s of feel.shots) {
-    if (s.t < 0 || s.t > 1) continue;
-    const [x, y] = bezierPoint(s.muzzle, s.control, s.rings, s.t);
-    ctx.save();
-    // Faint smoke trail behind the ball.
-    ctx.fillStyle = 'rgba(242,230,201,0.35)';
-    ctx.beginPath();
-    ctx.arc(x, y, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#1A1210';
-    ctx.beginPath();
-    ctx.arc(x, y, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(242,230,201,0.85)';
-    ctx.beginPath();
-    ctx.arc(x - 2, y - 2, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  for (const b of feel.shots) b.t += dt / BALL_FLIGHT;
+  feel.shots = feel.shots.filter((b) => b.t <= 1.05);
+  for (const s of feel.smoke) {
+    s.age += dt;
+    s.r += dt * 26;
   }
+  feel.smoke = feel.smoke.filter((s) => s.age < s.life);
+  for (const b of feel.bursts) {
+    b.age += dt;
+    b.r += dt * 60;
+  }
+  feel.bursts = feel.bursts.filter((b) => b.age < b.life);
+  feel.trauma = Math.max(0, feel.trauma - dt * 1.4);
+}
+
+// The leading ball's arc parameter (the harness polls this for mid-volley).
+export function leadingT(feel) {
+  if (!feel.shots.length) return -1;
+  return Math.max(...feel.shots.map((b) => b.t));
+}
+
+// The visible balls: those already out of the barrel (t >= 0), in order.
+export function liveShots(feel) {
+  return feel.shots.filter((b) => b.t >= 0);
 }

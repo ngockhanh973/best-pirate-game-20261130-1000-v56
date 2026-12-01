@@ -1,47 +1,116 @@
-// Captain decisions are utility-scored, not scripted: every option is
-// scored 0..1 on the same considerations, and the best wins. A zero vetoes.
-import { CANON } from './state.js';
+// decisions.js — the choices the player makes (the game, not the HUD).
+// Two decision screens: the port's three cargo cards (CACAO / POWDER /
+// CREW — press 1/2/3) and the battle's board options (GRAPPLE / FIRE /
+// LET GO — press 1/2/3). Each is a parchment card with a gold border and
+// a key hint. No flat ship, no flat crate: the cards are TEXT and numbers
+// (the goods, the price, the effect). The painted backgrounds carry the
+// goods visually; the cards carry the decision.
 
-export const BUY_OPTIONS = [
-  {
-    id: 'CACAO', key: '1', gain: '+12 crates', cost: 180,
-    lines: ['HEEL 14° → 20°', 'SPEED 9.2 → 7.8 kn', 'GOLD → 1,060'],
-  },
-  {
-    id: 'POWDER', key: '2', gain: '+8 kegs', cost: 140,
-    lines: ['RELOAD 3.6s → 1.6s', 'HEEL 14° → 17°', 'AMMO FOR 8 VOLLEYS'],
-  },
-  {
-    id: 'CREW', key: '3', gain: '+6 hands', cost: 200,
-    lines: ['RELOAD 3.6s → 2.6s', 'SPEED 9.2 → 9.8 kn', 'WAGES +60g A VOYAGE'],
-  },
-];
+import { PORT_CARDS } from './economy.js';
 
-function curve01(v, lo, hi) {
-  return Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+// One port card: a good, its price, its effect, its key (1/2/3).
+// Returns the card's box (the probe reads layout.cards as an array of 3).
+export function drawPortCard(ctx, card, x, y, w, h, picked) {
+  ctx.save();
+  // Parchment card; gold border, thicker + red title when picked.
+  ctx.fillStyle = picked ? 'rgba(242, 193, 78, 0.95)' : 'rgba(245, 233, 200, 0.94)';
+  ctx.strokeStyle = picked ? '#A63A2E' : '#D9A441';
+  ctx.lineWidth = picked ? 4 : 2.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 14);
+  ctx.fill();
+  ctx.stroke();
+  // Key hint (top-right).
+  ctx.fillStyle = '#A63A2E';
+  ctx.font = '900 16px Georgia, serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`[${card.key}]`, x + w - 12, y + 10);
+  // Good name + amount.
+  ctx.fillStyle = '#241608';
+  ctx.textAlign = 'left';
+  ctx.font = '900 20px Georgia, serif';
+  ctx.fillText(card.name, x + 14, y + 12);
+  ctx.font = '700 15px Georgia, serif';
+  ctx.fillStyle = '#5A3A22';
+  ctx.fillText(card.amount, x + 14, y + 42);
+  // Price + effect.
+  ctx.font = '900 17px Georgia, serif';
+  ctx.fillStyle = '#A63A2E';
+  ctx.fillText(card.price, x + 14, y + 68);
+  ctx.font = '700 14px Georgia, serif';
+  ctx.fillStyle = '#241608';
+  ctx.fillText(card.effect, x + 14, y + 94);
+  if (picked) {
+    ctx.fillStyle = '#A63A2E';
+    ctx.font = '900 15px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✓ PICKED', x + w / 2, y + h - 24);
+  }
+  ctx.restore();
+  return { x, y, w, h, name: card.name, key: card.key, picked: !!picked };
 }
 
-export function scoreBuy(option, state) {
-  const afford = curve01(state.gold - option.cost, 0, 600);
-  const need = option.id === 'CACAO' ? curve01(24 - state.cacao, 0, 24)
-    : option.id === 'POWDER' ? curve01(10 - state.powder, 0, 10)
-    : curve01(30 - state.crew, 0, 30);
-  const storm = state.windKt >= 14 ? 0.9 : 0.5;
-  const score = afford * 0.5 + need * 0.35 + storm * 0.15;
-  return { id: option.id, score: Math.round(score * 100) / 100, afford, need };
+// The three port cards, in a row. A card is a good: label, amount (a
+// number) + unit, price (a number) in gold, and a blurb. The key hint is
+// the card's position (1/2/3); `picked` is the good's key ('CACAO' /
+// 'POWDER' / 'CREW') or null. Returns the array of 3 boxes.
+export function drawPortCards(ctx, state, x, y, w, h) {
+  const cw = (w - 32) / 3;
+  return PORT_CARDS.map((card, i) => {
+    const picked = state.picked === card.key;
+    return drawPortCard(
+      ctx,
+      {
+        key: String(i + 1),
+        name: card.label,
+        amount: `+${card.amount} ${card.unit}`,
+        price: `−${card.price}g`,
+        effect: card.blurb,
+      },
+      x + i * (cw + 16),
+      y,
+      cw,
+      h,
+      picked,
+    );
+  });
 }
 
-export function bestBuy(state) {
-  const scored = BUY_OPTIONS.map((o) => scoreBuy(o, state));
-  scored.sort((a, b) => b.score - a.score);
-  return scored[0];
+// One battle board button: GRAPPLE / FIRE / LET GO (keys 1/2/3).
+// Parchment button; the active one (boarded) is gold.
+export function drawBoardButton(ctx, label, key, x, y, w, h, active) {
+  ctx.save();
+  ctx.fillStyle = active ? 'rgba(242, 193, 78, 0.97)' : 'rgba(245, 233, 200, 0.94)';
+  ctx.strokeStyle = active ? '#A63A2E' : '#D9A441';
+  ctx.lineWidth = active ? 4 : 2.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#241608';
+  ctx.font = '900 18px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + w / 2, y + h / 2 - 8);
+  ctx.fillStyle = '#A63A2E';
+  ctx.font = '700 13px Georgia, serif';
+  ctx.fillText(`[${key}]`, x + w / 2, y + h / 2 + 12);
+  ctx.restore();
+  return { x, y, w, h, label, key, active: !!active };
 }
 
-export function shouldDump(state) {
-  // Dump when heel is wide and the sloop is inside gun range.
-  const heelScore = curve01(state.heel, 12, 22);
-  const rangeScore = curve01(6.5 - state.enemyNm, 0, 5);
-  return { dump: heelScore > 0.6 && rangeScore > 0.4, heelScore, rangeScore };
+// The three battle board buttons, in a row. `boarded` is 'grapple' /
+// 'fire' / 'letgo' or null. Returns { board, grapple, fire, letgo }.
+export function drawBoardButtons(ctx, state, x, y, w, h) {
+  const bw = (w - 32) / 3;
+  const grapple = drawBoardButton(ctx, 'GRAPPLE', '1', x, y, bw, h, state.boarded === 'grapple');
+  const fire = drawBoardButton(ctx, 'FIRE', '2', x + bw + 16, y, bw, h, state.boarded === 'fire');
+  const letgo = drawBoardButton(ctx, 'LET GO', '3', x + 2 * (bw + 16), y, bw, h, state.boarded === 'letgo');
+  return {
+    board: { x, y, w, h },
+    grapple,
+    fire,
+    letgo,
+  };
 }
-
-export { CANON };

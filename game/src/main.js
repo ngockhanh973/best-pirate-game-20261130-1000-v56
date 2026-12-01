@@ -1,186 +1,121 @@
-// LANTERNDUSK — boot, live loop and phase dispatch. The loop updates the
-// real systems (helm, sloop FSM, camera, feel, audio) and then asks the
-// renderer of the live phase to draw from that state. No shot functions,
-// no phase pictures: the same loop draws every phase.
-import { parseShot } from './shots.js';
-import { applyPhase } from './state.js';
-import { makeRng } from './rng.js';
-import { loadBackground, loadBackgrounds } from './sea.js';
-import { makeCamera, stepCamera, cameraOffset } from './camera.js';
-import { makeFeel, stepFeel, fireCannon, shakeOffset } from './feel.js';
-import { makeSloop, stepSloop, SLOOP_STATES } from './ai.js';
-import { makeInput, attachInput, wasPressed, helmDelta, endFrameInput } from './input.js';
-import { makeAudio, ensureAudio, stepAudio, duckMusic } from './audio.js';
-import { writeSave } from './save.js';
-import { BUY_OPTIONS, bestBuy } from './decisions.js';
+// main.js — the game (the loop, the shots, the probe).
+// One canvas (1280x800), four phases (sail -> port -> battle -> tally),
+// one loop: update the feel, auto-fire volleys in sail + battle, consume
+// the input, render the phase, point the probe at the layout. The URL
+// ?shot=1|2|3|4&seed=56 stages a canon shot (the shoot script's mode);
+// without it, the game runs live from the sail (Enter advances the leg).
+// The painted backgrounds carry the ships; the code draws only the HUD,
+// the decisions, and the one dotted arc. No flat ship is drawn anywhere.
+
+import { createState, stagedState } from './state.js';
+import { fireVolley, updateFeel } from './feel.js';
+import { attachInput, consumeInput, endFrameInput } from './input.js';
+import { installProbe, updateProbe } from './probe.js';
+import { ensureAudio } from './audio.js';
 import { renderSail } from './render-sail.js';
 import { renderPort } from './render-port.js';
 import { renderBattle } from './render-battle.js';
 import { renderTally } from './render-tally.js';
-import { buildProbe } from './probe.js';
 
-const BG_DEFAULT = 'assets/media-generation-dusk-sea-bg-0-ec0e20ba-b4c7-4893-a3ca-e309bbb99abd.jpg';
-const BG_PHASE = {
-  // Painted ship (user order 01/12): sail + battle use the painted
-  // bg-1/bg-3 (the painted ship IS the hero — the code ship is hidden
-  // in those shots, so there is no doubling). Port keeps bg-port (a
-  // harbour naturally has several ships) and tally keeps bg-tally (its
-  // AI ship is a small horizon silhouette, no doubling).
-  sail: 'assets/bg-sail.png',
-  battle: 'assets/bg-battle.png',
-  port: 'assets/bg-port.jpg',
-  tally: 'assets/bg-tally.jpg',
-};
-const RENDERERS = { sail: renderSail, port: renderPort, battle: renderBattle, tally: renderTally };
-const NEXT_PHASE = { sail: 'port', port: 'battle', battle: 'tally', tally: 'sail' };
-const SHIP_HOME = {
-  sail: { x: 360, y: 540, heading: -0.35 },
-  port: { x: 90, y: 660, heading: 0 },
-  battle: { x: 200, y: 560, heading: -0.2 },
-  tally: { x: 640, y: 400, heading: 0 },
+const W = 1280;
+const H = 800;
+const BG = {
+  sail: './assets/bg-sail.png',
+  battle: './assets/bg-battle.png',
+  port: './assets/bg-port.jpg',
+  tally: './assets/bg-tally.jpg',
 };
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-const { phase, seed } = parseShot();
+// Load one image (a promise that resolves to the Image).
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('cannot load ' + src));
+    img.src = src;
+  });
+}
 
+// The game object (what the probe reads: ready + state + feel + layout).
 const game = {
-  state: applyPhase(phase),
-  rng: makeRng(seed),
-  time: 0,
-  frame: 0,
+  state: null,
+  feel: { shots: [], smoke: [], bursts: [], trauma: 0, lastVolley: -10 },
   layout: {},
-  feel: makeFeel(),
-  sloop: makeSloop(),
-  camera: makeCamera(),
-  input: makeInput(),
-  audio: makeAudio(),
-  offset: { x: 0, y: 0 },
   ready: false,
-  nextVolley: 0,
+  assets: {},
+  seed: 56,
 };
 
-let home = SHIP_HOME[phase];
-game.state.ship = { x: home.x, y: home.y, heading: home.heading, speed: game.state.speed };
-game.camera.x = 640;
-game.camera.y = 400;
-
-if (phase === 'sail') { game.sloop.state = SLOOP_STATES.CLOSING; game.sloop.distNm = 2.1; }
-if (phase === 'port') { game.sloop.state = SLOOP_STATES.CLOSING; game.sloop.distNm = 4.5; }
-if (phase === 'battle' || phase === 'tally') {
-  game.sloop.state = SLOOP_STATES.FLEEING; game.sloop.distNm = 3.4; game.sloop.hull = 42;
+function renderPhase(ctx) {
+  const { state, assets, feel } = game;
+  if (state.phase === 'port') return renderPort(ctx, state, assets, feel);
+  if (state.phase === 'battle') return renderBattle(ctx, state, assets, feel);
+  if (state.phase === 'tally') return renderTally(ctx, state, assets, feel);
+  return renderSail(ctx, state, assets, feel);
 }
 
-attachInput(game.input);
-
-function liveKeys() {
-  const { input, state } = game;
-  if (wasPressed(input, 'Space')) {
-    const arc = game.layout.arc;
-    const bow = game.layout.ship ? game.layout.ship.bow : [state.ship.x + 280, state.ship.y];
-    if (arc) fireCannon(game.feel, arc.muzzle, arc.rings, state.heel);
-    else fireCannon(game.feel, bow);
-    duckMusic(game.audio);
-    state.reload = state.reload;
+function frame(nowMs) {
+  const now = nowMs / 1000;
+  const { state, feel } = game;
+  // 1. Advance the feel (volleys fly, smoke drifts, trauma settles).
+  updateFeel(feel, now);
+  // 2. Auto-fire a volley every 1.2s in sail + battle (the shoot script
+  // waits for a mid-volley, t in [0.35, 0.6], to take the shot).
+  if ((state.phase === 'sail' || state.phase === 'battle') && now - feel.lastVolley > 1.2) {
+    fireVolley(feel, now);
   }
-  if (wasPressed(input, 'KeyC') && state.phase === 'battle') {
-    state.dumped = true;
-  }
-  for (const opt of BUY_OPTIONS) {
-    if (wasPressed(input, `Digit${opt.key}`) && state.phase === 'port') {
-      state.picked = opt.id;
-      state.gold = 1240 - opt.cost;
-    }
-  }
-  // Boarding choices in battle (real state, not dead buttons): 1 grapples
-  // her, 2 fires another volley, 3 lets her go. The canon numbers do not
-  // change — the prize is already counted — but the choice is recorded and
-  // shown (GRAPPLED / LET HER GO feedback in the battle render).
-  if (state.phase === 'battle') {
-    if (wasPressed(input, 'Digit1')) state.boarded = 'grapple';
-    if (wasPressed(input, 'Digit2')) {
-      state.boarded = 'fire';
-      const arc = game.layout.arc;
-      if (arc) fireCannon(game.feel, arc.muzzle, arc.rings, state.heel);
-    }
-    if (wasPressed(input, 'Digit3')) state.boarded = 'letgo';
-  }
-  if (wasPressed(input, 'Enter')) {
-    const next = NEXT_PHASE[state.phase];
-    game.state = applyPhase(next);
-    game.state.ship = {
-      x: SHIP_HOME[next].x, y: SHIP_HOME[next].y,
-      heading: SHIP_HOME[next].heading, speed: game.state.speed,
-    };
-    home = SHIP_HOME[next];
-    game.layout = {};
-    writeSave(game.state);
-  }
-  if (wasPressed(input, 'KeyM')) ensureAudio(game.audio);
-}
-
-function step(dt) {
-  const { state, input } = game;
-  state.ship.heading += helmDelta(input, dt);
-  const sailing = input.keys.has('KeyW') || input.keys.has('ArrowUp');
-  if (sailing) {
-    state.ship.x += Math.cos(state.ship.heading) * state.speed * dt * 9;
-    state.ship.y += Math.sin(state.ship.heading) * state.speed * dt * 9;
-  }
-  state.ship.x = Math.max(60, Math.min(1220, state.ship.x));
-  state.ship.y = Math.max(120, Math.min(740, state.ship.y));
-  stepSloop(game.sloop, dt, { x: state.ship.x, y: state.ship.y, windKt: state.windKt, time: game.time });
-  stepFeel(game.feel, dt);
-  // Sail + battle: the ship returns fire as the sloop closes / flees —
-  // an opening volley at boot, then one every 1.2s, so the broadside is
-  // live in the capture. The arc bends with heel, so the volley misses:
-  // that is the twist (ARC BENDS WITH HEEL — MISS).
-  if ((state.phase === 'sail' || state.phase === 'battle') && game.frame > 2 && game.layout.arc && game.time >= game.nextVolley) {
-    fireCannon(game.feel, game.layout.arc.muzzle, game.layout.arc.rings, state.heel);
-    game.nextVolley = game.time + 1.2;
-  }
-  stepAudio(game.audio, { enemyState: game.sloop.state });
-  const anchor = { x: 640 + (state.ship.x - home.x), y: 400 + (state.ship.y - home.y), heading: state.ship.heading };
-  stepCamera(game.camera, anchor, dt, sailing);
-  const shake = shakeOffset(game.feel, game.time);
-  game.camera.shakeX = shake.x;
-  game.camera.shakeY = shake.y;
-  game.offset = cameraOffset(game.camera, 1280, 800);
-}
-
-function frame(ts) {
-  const dt = Math.min(0.05, (ts - (frame.last || ts)) / 1000 || 0.016);
-  frame.last = ts;
-  game.time += dt;
-  game.frame += 1;
-  liveKeys();
-  step(dt);
-  ctx.save();
-  ctx.clearRect(0, 0, 1280, 800);
-  game.layout = RENDERERS[game.state.phase](ctx, game);
-  ctx.restore();
-  window.__probe = buildProbe(game);
-  window.__probe.bestBuy = bestBuy(game.state);
-  if (game.frame >= 3) game.ready = true;
-  endFrameInput(game.input);
+  // 3. Consume this frame's keys (Enter / 1-2-3 / C / Space / M).
+  consumeInput(game, now);
+  // 4. Render the phase, with the camera shake as a translate only
+  // (the probe's anchor stays exactly (640, 400)).
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  game.layout = renderPhase(ctx);
+  // 5. Point the probe at the fresh layout; clear the edge-triggered keys.
+  updateProbe(game);
+  endFrameInput();
   requestAnimationFrame(frame);
 }
 
-window.__game = {
-  game,
-  setPhase(name) {
-    game.state = applyPhase(name);
-    game.layout = {};
-  },
-  setState(patch) { Object.assign(game.state, patch); },
-  drive(dx, dy) { game.state.ship.x += dx; game.state.ship.y += dy; },
-  renderGameToText() {
-    const s = game.state;
-    return `${s.phase} gold=${s.gold} hull=${s.hull}% heel=${s.heel} wind=${s.wind} sloop=${game.sloop.state} ${game.sloop.distNm.toFixed(1)}nm`;
-  },
-};
+async function boot() {
+  const params = new URLSearchParams(window.location.search);
+  const shot = Number(params.get('shot') || 0);
+  game.seed = Number(params.get('seed') || 56);
+  // The state: a staged canon shot (?shot=N) or a live run from the sail.
+  game.state = shot >= 1 && shot <= 4 ? stagedState(shot) : createState();
+  // The probe reads `crew` (the hands); the state keeps `crewHands`.
+  if (game.state.crew == null) game.state.crew = game.state.crewHands ?? 24;
+  // The painted backgrounds (local files — they load fast).
+  const [sail, battle, port, tally] = await Promise.all([
+    loadImage(BG.sail),
+    loadImage(BG.battle),
+    loadImage(BG.port),
+    loadImage(BG.tally),
+  ]);
+  game.assets = { sail, battle, port, tally };
+  // Input + audio (audio on the first gesture only).
+  attachInput();
+  window.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+  // The canvas + the probe, then the loop.
+  const canvas = document.getElementById('game');
+  canvas.width = W;
+  canvas.height = H;
+  installProbe(game);
+  requestAnimationFrame(frame);
+}
 
-Promise.race([
-  Promise.all([loadBackground(BG_DEFAULT), loadBackgrounds(BG_PHASE)]),
-  new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
-]).then(() => requestAnimationFrame(frame));
+boot().catch((err) => {
+  // If a background fails to load, the game still exposes itself (the
+  // probe reports the error instead of hanging on a blank page).
+  const el = document.getElementById('game');
+  if (el) {
+    const ctx = el.getContext('2d');
+    ctx.fillStyle = '#0B2B33';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#F5E9C8';
+    ctx.font = '20px Georgia, serif';
+    ctx.fillText('Background failed to load: ' + err.message, 40, 400);
+  }
+  game.ready = true;
+  installProbe(game);
+});
