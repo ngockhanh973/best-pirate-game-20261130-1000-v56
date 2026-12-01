@@ -42,7 +42,7 @@ export function renderSail(ctx, game) {
   L.sloop2 = sloop;
   drawSailHo(ctx, L, state);
   drawStormPill(ctx, L);
-  drawHeadline(ctx, L, 'THE WIND BENDS THE SHOT', 'HEEL 14° · WIND NW 14 · SHOT BENDS 7° — FIRE ON THE ROLL', 88);
+  drawHeadline(ctx, L, 'THE WIND BENDS THE SHOT', 'HEEL 14° · WIND NW 14 · BENDS 7°', 88);
   drawTopBar(ctx, L, state);
   drawGoal(ctx, L, state);
   drawBehaviour(ctx, L, state);

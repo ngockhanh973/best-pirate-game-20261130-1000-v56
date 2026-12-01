@@ -85,7 +85,7 @@ export function renderBattle(ctx, game) {
   ctx.fillStyle = CREAM;
   ctx.fillText('VOLLEY 127 DMG · HULL 93/220', 820, 648);
   ctx.restore();
-  drawHeadline(ctx, L, 'DUMP CARGO', 'HEEL 20° TO 9° — THE SHOT FINDS HER', 88);
+  drawHeadline(ctx, L, 'DUMP CARGO', 'HEEL 20° TO 9° — SHOT FINDS HER', 88);
   drawTopBar(ctx, L, state);
   drawGoal(ctx, L, state);
   drawBehaviour(ctx, L, state, 16, 196, 340);
