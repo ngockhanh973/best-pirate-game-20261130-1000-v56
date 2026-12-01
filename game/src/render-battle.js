@@ -1,114 +1,80 @@
-// TIDEWRAKE v60 — render-battle (shot 3): the climax. DUMP CARGO — heel 20°→9°,
-// the shot finds her, −69, boarding choice. v60: named-enemy label, ship panel
-// clear of the headline (v59: "POWDER 6 VOLLEYS" cut), damage numbers outlined.
-import { T, panel, darkPill, goldPill, redPill, text, font, sans, damageText } from './theme.js';
-import { CANON } from './state.js';
-import { drawArc, drawMuzzle, arcPoints } from './arc.js';
-import * as H from './hud.js';
+// TIDEWRAKE v61 — shot 3: battle. The failure-then-fix shot.
+// The dump is the story, told as before/after: BEFORE heel 20° wide,
+// AFTER 6 crates overboard, heel 9°, on target. The volley's damage
+// reconciles in the open (127 on a 220 hull is 42%), the reload carries
+// its reason (hull 31% costs +0.5s), and the boarding choice is three
+// real buttons — GRAPPLE already chosen here.
+import { W, H, panel, darkPanel, txt, headline, goldline, INK, CREAM, GOLD, NAVY, RED } from './theme.js';
+import { drawTopStrip, drawGoal, drawBehaviour, drawGunsPanel, drawFooter, drawShipPanel } from './hud.js';
+import { drawWindPanel } from './wind.js';
+import { drawArc, drawTargetRing, drawDamage, drawSmoke } from './arc.js';
 
-export const MUZZLE = [367, 507];      // probe contract: arc starts at the painted muzzle
-export const TARGET = [1030, 510];     // the Crimson Sloop
+export function renderBattle(ctx, game) {
+  const { state: s, assets, feel } = game;
+  ctx.drawImage(assets.battle, 0, 0, W, H);
+  const layout = {};
+  layout.topStrip = drawTopStrip(ctx, s);
+  layout.goal = drawGoal(ctx, s, 16, 76, 480);
+  layout.shipPanel = drawShipPanel(ctx, s, 784, 76, 480);
 
-export function renderBattle(ctx, S, feel, bg, layout) {
-  if (bg) ctx.drawImage(bg, 0, 0, 1280, 800);
-  else { ctx.fillStyle = '#1a3a4a'; ctx.fillRect(0, 0, 1280, 800); }
+  headline(ctx, 'DUMP CARGO', 640, 260, 84);
+  layout.headline = { text: 'DUMP CARGO', x: 365, y: 186, w: 550, h: 84, px: 84 };
+  goldline(ctx, 'HEEL 20° TO 9° — THE SHOT FINDS HER', 640, 296, 28);
 
-  H.drawBreadth(ctx, S);
-  H.drawGoal(ctx, S, 16, 72, 540, 64, 'GOAL ▶ SEA LORD 1/6 MORROW', 'SINK THE SLOOP 1/1', 'PRIZE 1,400 GOLD');
-  // v60: ship panel at x=964 — clear of the centred 76px headline.
-  H.drawShipPanel(ctx, S, 964, 80, 300, 118);
+  // Before / after, above the arc's peak so neither pill touches it.
+  darkPanel(ctx, 430, 312, 420, 38, { r: 19, fill: '#5a1f1a', border: '#d9a441' });
+  txt(ctx, 'BEFORE — HEEL 20° · WIDE', 640, 338, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.before = { x: 430, y: 312, w: 420, h: 38 };
+  darkPanel(ctx, 410, 356, 460, 38, { r: 19, fill: '#8a6d2b', border: GOLD });
+  txt(ctx, 'AFTER DUMP — 6 CRATES OVERBOARD · HEEL 9° · ON TARGET', 640, 382, 16, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.after = { x: 410, y: 356, w: 460, h: 38 };
 
-  // Headline + subhead.
-  text(ctx, 'DUMP CARGO', 640, 240, { f: font('bold', 76), fill: T.white, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 7 });
-  text(ctx, 'HEEL 20° TO 9° — THE SHOT FINDS HER', 640, 274, { f: font('bold', 28), fill: T.goldPale, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 6 });
+  layout.arc = drawArc(ctx, 'battle', feel.shots);
+  drawSmoke(ctx, feel.smoke);
+  layout.targetRing = drawTargetRing(ctx, 'battle');
+  layout.minus69 = drawDamage(ctx, 'battle');
 
-  // BEFORE / AFTER pills (the fail→pass proof).
-  redPill(ctx, 490, 296, 300, 32, 16);
-  text(ctx, 'BEFORE — HEEL 20° · WIDE', 640, 318, { f: sans('bold', 15), fill: T.white, align: 'center' });
-  goldPill(ctx, 470, 334, 340, 32, 16);
-  text(ctx, 'AFTER DUMP — HEEL 9° · ON TARGET', 640, 356, { f: sans('bold', 15), fill: T.ink, align: 'center' });
+  // Enemy label, above her sails, clear of the ring below it and of the
+  // BEFORE pill to its left.
+  darkPanel(ctx, 860, 300, 400, 40, { r: 20 });
+  txt(ctx, `CRIMSON SLOOP · HULL ${s.enemyHull}% · FLEEING`, 1060, 326, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.enemyPill = { x: 860, y: 300, w: 400, h: 40 };
 
-  // Behaviour panel (left) with the fleeing line.
-  H.drawBehaviour(ctx, 16, 270, 300, 140, 'ENEMY HULL 42% · FLEEING');
+  // Behaviour on the left, over the rigging as before — the ship's hull
+  // and muzzle stay visible below it.
+  layout.behaviour = drawBehaviour(ctx, s, 16, 300, 300);
 
-  // v60 NEW — named enemy over her own sails (quick-lark: "SORREL LADY · BRIG ·
-  // 271 m · SAILS AFIRE"). Canon: hull 42%, fleeing.
-  H.drawEnemyPill(ctx, 'CRIMSON SLOOP · HULL 42% · FLEEING', 900, 330, 360, 38);
+  // Rum-shot pill below the arc's midsection, in open sea.
+  panel(ctx, 610, 480, 180, 34, { r: 17 });
+  txt(ctx, 'RUM SHOT · 271 m', 700, 503, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.rumShot = { x: 610, y: 480, w: 180, h: 34 };
 
-  // Dumped crates in the water (the 6 crates that went overboard).
-  ctx.save();
-  const crates = [[60, 560, -0.3], [110, 600, 0.2], [170, 570, -0.15], [230, 620, 0.35], [290, 580, -0.25], [140, 650, 0.1]];
-  for (const [x, y, r] of crates) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(r);
-    ctx.fillStyle = '#7a5230'; ctx.fillRect(-14, -14, 28, 28);
-    ctx.strokeStyle = '#4a2f18'; ctx.lineWidth = 2; ctx.strokeRect(-14, -14, 28, 28);
-    ctx.beginPath(); ctx.moveTo(-14, -14); ctx.lineTo(14, 14); ctx.moveTo(14, -14); ctx.lineTo(-14, 14); ctx.stroke();
-    ctx.restore();
-  }
-  ctx.restore();
+  layout.wind = drawWindPanel(ctx, s, 16, 630, 360, 110);
+  layout.guns = drawGunsPanel(ctx, s, 388, 596, 504);
 
-  // Arc + live volley.
-  drawArc(ctx, MUZZLE, TARGET, S.heel, { balls: 5, ballR: 8 });
-  for (const sh of feel.shots) {
-    if (sh.t < 0) continue;   // staggered ball, not launched yet
-    const pts = arcPoints(MUZZLE, TARGET, 9);
-    const idx = Math.min(pts.length - 1, Math.max(0, Math.floor(sh.t * (pts.length - 1))));
-    const [x, y] = pts[idx];
-    ctx.save();
-    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#1c1c1c'; ctx.fill();
-    ctx.strokeStyle = T.gold; ctx.lineWidth = 2; ctx.stroke();
-    ctx.restore();
-  }
-  drawMuzzle(ctx, MUZZLE[0], MUZZLE[1], 1 - (feel.muzzleT || 0));
+  // Boarding: three real buttons; GRAPPLE is the chosen one here.
+  const moves = [
+    { key: 'grapple', label: 'GRAPPLE', hint: '[1]' },
+    { key: 'fire', label: 'FIRE', hint: '[2]' },
+    { key: 'letgo', label: 'LET GO', hint: '[3]' },
+  ];
+  layout.board = {};
+  moves.forEach((m, i) => {
+    const x = 400 + i * 165;
+    const chosen = s.boarded === m.key;
+    darkPanel(ctx, x, 712, 150, 36, {
+      r: 10,
+      fill: chosen ? '#8a6d2b' : NAVY,
+      border: chosen ? GOLD : '#6b4f2a',
+    });
+    txt(ctx, chosen ? `✓ ${m.label}` : m.label, x + 75, 736, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+    layout.board[m.key] = { x, y: 712, w: 150, h: 36 };
+  });
+  if (s.boarded) layout.boarded = layout.board[s.boarded];
 
-  // Range pill on the arc.
-  panel(ctx, 600, 414, 200, 36, 18);
-  text(ctx, 'RUM SHOT · 271 m', 700, 438, { f: sans('bold', 16), fill: T.ink, align: 'center' });
-
-  // Damage numbers (v60: heavy dark outline so −69 reads over the red sail).
-  damageText(ctx, '−29 ×2', 960, 432, 44);
-  damageText(ctx, '−69', 1010, 478, 56);
-
-  H.drawGuns(ctx, S, 390, 612, 560, 56);
-  // Boarding choice (3 real options).
-  const boardY = 676;
-  goldPill(ctx, 380, boardY, 160, 42, 12);
-  text(ctx, 'GRAPPLE', 460, boardY + 28, { f: sans('bold', 17), fill: T.ink, align: 'center' });
-  text(ctx, '[1]', 460, boardY + 40, { f: sans('bold', 11), fill: T.red, align: 'center' });
-  goldPill(ctx, 560, boardY, 160, 42, 12);
-  text(ctx, 'FIRE', 640, boardY + 28, { f: sans('bold', 17), fill: T.ink, align: 'center' });
-  text(ctx, '[2]', 640, boardY + 40, { f: sans('bold', 11), fill: T.red, align: 'center' });
-  goldPill(ctx, 740, boardY, 160, 42, 12);
-  text(ctx, 'LET GO', 820, boardY + 28, { f: sans('bold', 17), fill: T.ink, align: 'center' });
-  text(ctx, '[3]', 820, boardY + 40, { f: sans('bold', 11), fill: T.red, align: 'center' });
-
-  // Boarded state: red border on the chosen button + layout.boarded (the probe
-  // reads it after pressing 1 in battle — the "GRAPPLED" pill).
-  if (S.boarded) {
-    const bx = S.boarded === 'fire' ? 560 : S.boarded === 'letgo' ? 740 : 380;
-    ctx.save();
-    ctx.strokeStyle = T.red; ctx.lineWidth = 3;
-    ctx.strokeRect(bx + 3, boardY + 3, 154, 36);
-    ctx.restore();
-    layout.boarded = { x: bx, y: boardY, w: 160, h: 42, choice: S.boarded };
-  }
-
-  H.drawControls(ctx, 440, 724, 400);
-  const bb = H.drawBottomBar(ctx, S);
-
-  layout.ship = { bow: [367, 507] };
-  layout.arc = { muzzle: [367, 507] };
-  layout.behaviour = { x: 16, y: 270, w: 300, h: 140 };
-  layout.minus69 = { x: 1010, y: 478 };
-  layout.shipPanel = { x: 964, y: 80, w: 300, h: 118 };
-  layout.board = { x: 380, y: 676, w: 520, h: 42 };
-  layout.grapple = { x: 380, y: 676, w: 160, h: 42 };
-  layout.fire = { x: 560, y: 676, w: 160, h: 42 };
-  layout.letgo = { x: 740, y: 676, w: 160, h: 42 };
-  layout.bottomBar = { x: 16, y: 756, w: 1248, h: 32, text: bb.text };
-  layout.headline = 'DUMP CARGO';
-  layout.enemyPill = { x: 900, y: 330, w: 360, h: 38, text: 'CRIMSON SLOOP · HULL 42% · FLEEING' };
-  // No layout.sloop / sloop2 on purpose (probe asserts the painted ships only).
-  return layout;
+  layout.bottomBar = drawFooter(ctx, s);
+  layout.bottomBar.text = `BALLAST ${s.ballast}t · HEEL ${s.heel}° · WIND ${s.wind} · GOLD ${s.gold.toLocaleString('en-US')} · HULL ${s.hull}%`;
+  layout.ship = { bow: { x: 367, y: 507 } };
+  layout.camera = { x: 640, y: 400 };
+  game.layout = layout;
 }

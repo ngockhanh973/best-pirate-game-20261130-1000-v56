@@ -1,104 +1,125 @@
-// TIDEWRAKE v60 — render-tally (shot 4): the debrief. Ledger + chart + gold graph,
-// checklist, next voyage, grade A. v60: "★ NEW BEST" in the subhead (canon: the
-// leg IS a new best) so the win reads at 300px like Gullwake's "A NEW BEST FORTUNE!".
-import { T, panel, darkPill, goldPill, text, font, sans } from './theme.js';
-import { CANON, ledgerOk } from './state.js';
+// TIDEWRAKE v61 — shot 4: tally. The debrief shot.
+// The ledger adds up in the open (1240 − 180 + 1400 + 640 − 240 = 2860),
+// the gold line climbs the same four numbers, the chart shows where the
+// leg went, the grade is a letter you can read at 300px, and the next
+// voyage is a real pick of three — plus the wind read, 3/3, all called.
+import { W, H, panel, darkPanel, txt, headline, goldline, INK, CREAM, GOLD, RED, GREEN, NAVY } from './theme.js';
+import { drawTopStrip, drawFooter } from './hud.js';
 import { drawChart } from './chart.js';
-import * as H from './hud.js';
+import { LEDGER, LEDGER_FINAL, NEXT_VOYAGES } from './state.js';
 
-export function renderTally(ctx, S, feel, bg, layout) {
-  if (bg) ctx.drawImage(bg, 0, 0, 1280, 800);
-  else { ctx.fillStyle = '#3a2a1a'; ctx.fillRect(0, 0, 1280, 800); }
+const fmt = (n) => (n >= 0 ? `+${n.toLocaleString('en-US')}` : `−${Math.abs(n).toLocaleString('en-US')}`);
 
-  H.drawBreadth(ctx, S);
-
-  // Headline + subhead (v60: NEW BEST appended — it is the leg's new best).
-  text(ctx, 'LEG 2 TALLIED', 40, 170, { f: font('bold', 76), fill: T.white, align: 'left', stroke: 'rgba(20,10,4,0.85)', lw: 7 });
-  text(ctx, 'GOLD 2,860 · GRADE A · 1 PRIZE · 1 SLOOP SUNK · ★ NEW BEST', 40, 206, { f: font('bold', 26), fill: T.goldPale, align: 'left', stroke: 'rgba(20,10,4,0.85)', lw: 5 });
-
-  // Grade A circle (diameter 124 — probe contract).
-  const gx = 1180, gy = 165, gr = 62;
-  ctx.save();
-  ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2);
-  ctx.fillStyle = T.cream; ctx.fill();
-  ctx.strokeStyle = T.red; ctx.lineWidth = 4; ctx.stroke();
-  ctx.fillStyle = T.goldDeep;
-  ctx.font = font('bold', 84); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('A', gx, gy + 4);
-  ctx.restore();
-
-  const py = 260, ph = 275;
-  // Ledger panel (left).
-  panel(ctx, 30, py, 340, ph, 12);
-  text(ctx, 'LEDGER — LEG 2', 50, py + 26, { f: sans('bold', 15), fill: T.red, align: 'left' });
-  ctx.save();
-  ctx.strokeStyle = T.panelBorder; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(50, py + 34); ctx.lineTo(350, py + 34); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(50, py + 218); ctx.lineTo(350, py + 218); ctx.stroke();
-  ctx.restore();
-  CANON.ledger.forEach((r, i) => {
-    const y = py + 62 + i * 30;
-    text(ctx, r.label, 50, y, { f: sans('bold', 15), fill: T.ink, align: 'left' });
-    const vs = (r.v >= 0 ? '+' : '−') + Math.abs(r.v).toLocaleString('en-US');
-    text(ctx, vs, 350, y, { f: sans('bold', 15), fill: r.v >= 0 ? '#2a7a2a' : T.red, align: 'right' });
-  });
-  text(ctx, 'FINAL', 50, py + 248, { f: sans('bold', 17), fill: T.red, align: 'left' });
-  text(ctx, '2,860', 350, py + 248, { f: sans('bold', 17), fill: T.red, align: 'right' });
-
-  // Chart panel (centre).
-  panel(ctx, 400, py, 380, ph, 12);
-  drawChart(ctx, 414, py + 34, 352, ph - 48, { title: 'CHART — 6 PORTS · F6 · 2 OF 12', showYou: true });
-
-  // Gold graph panel (right).
-  panel(ctx, 810, py, 340, ph, 12);
-  text(ctx, 'GOLD — THE LEG', 830, py + 26, { f: sans('bold', 15), fill: T.red, align: 'left' });
-  const gx0 = 850, gy0 = py + 220, gw = 260, gh = 130;
-  const maxV = 3000, minV = 900;
-  const px = (i) => gx0 + (i * gw) / 3;
-  const pyv = (v) => gy0 - ((v - minV) / (maxV - minV)) * gh;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(107,74,38,0.35)'; ctx.lineWidth = 1;
-  for (let i = 0; i <= 2; i++) {
-    const y = gy0 - (i * gh) / 2;
-    ctx.beginPath(); ctx.moveTo(gx0, y); ctx.lineTo(gx0 + gw, y); ctx.stroke();
+function drawLedger(ctx, x, y, w, h) {
+  panel(ctx, x, y, w, h, { r: 10 });
+  txt(ctx, 'LEDGER — LEG 2', x + 16, y + 28, 17, RED, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  let yy = y + 58;
+  for (const row of LEDGER) {
+    txt(ctx, row.label, x + 16, yy, 17, INK, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+    txt(ctx, fmt(row.value), x + w - 16, yy, 17, row.value >= 0 ? GREEN : RED, '"Trebuchet MS", Verdana, sans-serif', 'right', 'bold');
+    yy += 28;
   }
-  ctx.strokeStyle = T.goldDeep; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#6b4f2a';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  CANON.graph.forEach((p, i) => { if (i === 0) ctx.moveTo(px(i), pyv(p.v)); else ctx.lineTo(px(i), pyv(p.v)); });
+  ctx.moveTo(x + 16, yy - 6);
+  ctx.lineTo(x + w - 16, yy - 6);
   ctx.stroke();
-  CANON.graph.forEach((p, i) => {
-    ctx.beginPath(); ctx.arc(px(i), pyv(p.v), 6, 0, Math.PI * 2);
-    ctx.fillStyle = T.red; ctx.fill();
-    ctx.strokeStyle = T.white; ctx.lineWidth = 2; ctx.stroke();
-    text(ctx, p.v.toLocaleString('en-US'), px(i), pyv(p.v) - 14, { f: sans('bold', 14), fill: T.ink, align: 'center' });
-    text(ctx, p.at, px(i), gy0 + 20, { f: sans('bold', 12), fill: T.inkSoft, align: 'center' });
+  txt(ctx, 'FINAL', x + 16, yy + 24, 19, RED, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  txt(ctx, LEDGER_FINAL.toLocaleString('en-US'), x + w - 16, yy + 24, 19, RED, '"Trebuchet MS", Verdana, sans-serif', 'right', 'bold');
+  return { x, y, w, h };
+}
+
+function drawGoldLine(ctx, x, y, w, h) {
+  panel(ctx, x, y, w, h, { r: 10 });
+  txt(ctx, 'GOLD — THE LEG', x + 16, y + 28, 17, RED, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  const pts = [
+    { label: 'SAIL', value: 1240 },
+    { label: 'PORT', value: 1060 },
+    { label: 'BATTLE', value: 2460 },
+    { label: 'TALLY', value: 2860 },
+  ];
+  const gx = x + 24;
+  const gy = y + 52;
+  const gw = w - 48;
+  const gh = h - 92;
+  const min = 1000;
+  const max = 3000;
+  const px = (i) => gx + (gw * i) / (pts.length - 1);
+  const py = (v) => gy + gh - ((v - min) / (max - min)) * gh;
+  ctx.save();
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    if (i === 0) ctx.moveTo(px(i), py(p.value));
+    else ctx.lineTo(px(i), py(p.value));
+  });
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  pts.forEach((p, i) => {
+    ctx.beginPath();
+    ctx.arc(px(i), py(p.value), 6, 0, Math.PI * 2);
+    ctx.fillStyle = RED;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fdf6e3';
+    ctx.stroke();
+    txt(ctx, p.value.toLocaleString('en-US'), px(i), py(p.value) - 12, 15, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+    txt(ctx, p.label, px(i), gy + gh + 22, 14, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
   });
   ctx.restore();
+  return { x, y, w, h };
+}
 
-  // Checklist strip.
-  darkPill(ctx, 290, 550, 700, 32, 16);
-  text(ctx, '✓ REACH GULLREST  ·  ✓ DUMP CARGO  ·  ✓ SINK THE SLOOP', 640, 571, { f: sans('bold', 15), fill: T.white, align: 'center' });
+export function renderTally(ctx, game) {
+  const { state: s, assets } = game;
+  ctx.drawImage(assets.tally, 0, 0, W, H);
+  const layout = {};
+  layout.topStrip = drawTopStrip(ctx, s);
 
-  // Next voyage.
-  text(ctx, 'NEXT VOYAGE — PICK 1 OF 3', 640, 612, { f: font('bold', 22), fill: T.goldPale, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 4 });
-  const voyages = [['1 · SAIL NORTH', 'ICE & IVORY'], ['2 · SAIL EAST', 'SPICE & STORM'], ['3 · SAIL SOUTH', 'WRECK & GOLD']];
-  voyages.forEach((v, i) => {
-    const x = 200 + i * 300;
-    panel(ctx, x, 626, 280, 58, 12);
-    text(ctx, v[0], x + 140, 650, { f: sans('bold', 16), fill: T.ink, align: 'center' });
-    text(ctx, v[1], x + 140, 672, { f: sans('bold', 13), fill: T.inkSoft, align: 'center' });
+  headline(ctx, 'LEG 2 TALLIED', 640, 200, 88);
+  layout.headline = { text: 'LEG 2 TALLIED', x: 240, y: 126, w: 800, h: 88, px: 88 };
+  goldline(ctx, 'GOLD 2,860 · GRADE A · 1 PRIZE · 1 SLOOP SUNK · ☆ NEW BEST', 640, 240, 28);
+
+  // The grade, big enough to read at 300px.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(1120, 175, 58, 0, Math.PI * 2);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = RED;
+  ctx.stroke();
+  ctx.restore();
+  txt(ctx, 'A', 1120, 205, 84, RED, 'Georgia, "Times New Roman", serif', 'center', 'bold');
+  layout.grade = { x: 1062, y: 117, w: 116, h: 116 };
+
+  layout.ledger = drawLedger(ctx, 40, 280, 360, 260);
+  layout.minimap = drawChart(ctx, 460, 280, 360, 260, s);
+  layout.goldChart = drawGoldLine(ctx, 880, 280, 360, 260);
+
+  darkPanel(ctx, 240, 552, 560, 40, { r: 20 });
+  txt(ctx, '✓ REACH GULLREST · ✓ DUMP CARGO · ✓ SINK THE SLOOP', 520, 578, 16, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.checklist = { x: 240, y: 552, w: 560, h: 40 };
+  darkPanel(ctx, 820, 552, 220, 40, { r: 20 });
+  txt(ctx, 'READ 3/3 ✓ ALL RIGHT', 930, 578, 16, GOLD, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.readPill = { x: 820, y: 552, w: 220, h: 40 };
+
+  goldline(ctx, 'NEXT VOYAGE — PICK 1 OF 3', 640, 630, 26);
+  layout.voyages = NEXT_VOYAGES.map((v, i) => {
+    const x = 170 + i * 330;
+    panel(ctx, x, 640, 280, 60, { r: 10 });
+    txt(ctx, `${v.n} · ${v.name}`, x + 140, 668, 18, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+    txt(ctx, v.sub, x + 140, 690, 15, INK, '"Trebuchet MS", Verdana, sans-serif', 'center');
+    return { x, y: 640, w: 280, h: 60, name: v.name };
   });
 
-  // Best leg button.
-  goldPill(ctx, 450, 694, 380, 36, 14);
-  text(ctx, 'BEST LEG 2,860 · SAIL LEG 3 →  [Enter]', 640, 717, { f: sans('bold', 16), fill: T.ink, align: 'center' });
+  darkPanel(ctx, 430, 710, 420, 40, { r: 20, fill: '#8a6d2b', border: GOLD });
+  txt(ctx, 'BEST LEG 2,860 · SAIL LEG 3 → [Enter]', 640, 736, 17, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.bestLeg = { x: 430, y: 710, w: 420, h: 40 };
 
-  H.drawControls(ctx, 440, 734, 400);
-  H.drawBottomBar(ctx, S, 16, 762, 1248, 28);
-
-  const led = ledgerOk();
-  layout.grade = { x: gx - gr, y: gy - gr, w: 124, h: 124 };
-  layout.headline = 'LEG 2 TALLIED';
-  layout.bottomBar = { x: 16, y: 762, w: 1248, h: 28, text: `BALLAST ${S.ballast}t · HEEL ${S.heel}° · WIND ${S.wind} · GOLD ${S.gold.toLocaleString('en-US')} · HULL ${S.hull}%` };
-  return layout;
+  layout.bottomBar = drawFooter(ctx, s);
+  layout.bottomBar.text = `BALLAST ${s.ballast}t · HEEL ${s.heel}° · WIND ${s.wind} · GOLD ${s.gold.toLocaleString('en-US')} · HULL ${s.hull}%`;
+  layout.camera = { x: 640, y: 400 };
+  game.layout = layout;
 }

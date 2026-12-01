@@ -1,101 +1,107 @@
-// TIDEWRAKE v60 — render-port (shot 2): the decision. PICK 1 OF 3 at Copperlaw
-// Reach, with officers, tavern talk and the sail-on call. v60: the ship panel
-// moves right + down so the headline never touches it (v59: "SPEED 7.8 kt" cut).
-import { T, panel, darkPill, goldPill, text, font, sans } from './theme.js';
-import { CANON } from './state.js';
-import * as H from './hud.js';
+// TIDEWRAKE v61 — shot 2: port. The decision shot.
+// PICK 1 OF 3: three big cards with real tradeoffs (cacao slows and heels
+// you, powder quickens the guns, crew quickens them less and speeds you),
+// the officers who sail her, tavern talk naming the next prize, and the
+// wind call — READ 2/3 — sitting in the gap between goal and ship card.
+// The subtitle names the port by its number in words, so it can never be
+// misread against the "PORTS 1/6 visited" strip above it.
+import { W, H, panel, darkPanel, txt, headline, goldline, INK, CREAM, GOLD, RED, NAVY } from './theme.js';
+import { drawTopStrip, drawGoal, drawShipPanel, drawFooter } from './hud.js';
+import { PORT_CARDS, OFFICERS } from './state.js';
 
-const CARDS = [
-  { key: '1', name: 'CACAO', gain: '+12 crates', cost: '−180g', trade: 'HEEL 14°→20° · SPEED 9.2→7.8 kt', flavor: 'Cheap cacao — load deep, sell far.', picked: true },
-  { key: '2', name: 'POWDER', gain: '+8 kegs', cost: '−140g', trade: 'RELOAD 3.6s→1.6s · HEEL 14°→17°', flavor: 'Dry powder — the guns stay hungry.', picked: false },
-  { key: '3', name: 'CREW', gain: '+6 hands', cost: '−200g', trade: 'RELOAD 3.6s→2.6s · SPEED 9.2→9.8 kt', flavor: 'Six more hands — the guns never sleep.', picked: false },
-];
-
-export function renderPort(ctx, S, feel, bg, layout) {
-  if (bg) ctx.drawImage(bg, 0, 0, 1280, 800);
-  else { ctx.fillStyle = '#2a2a3a'; ctx.fillRect(0, 0, 1280, 800); }
-
-  H.drawBreadth(ctx, S);
-  H.drawGoal(ctx, S, 16, 72, 540, 64, 'GOAL ▶ STOCK POWDER', 'POWDER 8/8 STOCKED', 'SAIL · FULL GUNS');
-  // v60: ship panel at x=964 (right edge 1264) — clear of the 72px headline.
-  H.drawShipPanel(ctx, S, 964, 80, 300, 118);
-
-  // Headline (place name) + subhead, centred. 60px — at 72px the final "H"
-  // of REACH reached the ship panel and cut "SPEED 7.8 kt" (v59's bug).
-  text(ctx, 'COPPERLAW REACH', 640, 240, { f: font('bold', 60), fill: T.white, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 7 });
-  text(ctx, 'PORT 2/6 · STOCK POWDER BEFORE YOU SAIL', 640, 274, { f: font('bold', 26), fill: T.goldPale, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 5 });
-
-  // Three buy cards.
-  const cardY = 310, cardH = 250, cardW = 300, gap = 20;
-  const x0 = (1280 - (3 * cardW + 2 * gap)) / 2;
-  const cards = [];
-  CARDS.forEach((c, i) => {
-    const x = x0 + i * (cardW + gap);
-    ctx.save();
-    if (c.picked) { ctx.shadowColor = 'rgba(179,39,30,0.7)'; ctx.shadowBlur = 14; }
-    panel(ctx, x, cardY, cardW, cardH, 14);
-    ctx.restore();
-    if (c.picked) {
-      ctx.save();
-      ctx.strokeStyle = T.red; ctx.lineWidth = 3;
-      ctx.strokeRect(x + 3, cardY + 3, cardW - 6, cardH - 6);
-      ctx.restore();
-    }
-    text(ctx, c.name, x + 20, cardY + 44, { f: font('bold', 30), fill: T.ink, align: 'left' });
-    text(ctx, `[${c.key}]`, x + cardW - 20, cardY + 40, { f: sans('bold', 16), fill: T.red, align: 'right' });
-    text(ctx, c.gain, x + 20, cardY + 80, { f: sans('bold', 18), fill: T.ink, align: 'left' });
-    text(ctx, c.cost, x + 20, cardY + 108, { f: sans('bold', 20), fill: T.red, align: 'left' });
-    text(ctx, c.trade, x + 20, cardY + 140, { f: sans('bold', 14), fill: T.ink, align: 'left' });
-    text(ctx, c.flavor, x + 20, cardY + 168, { f: font('italic', 15), fill: T.inkSoft, align: 'left' });
-    if (c.picked) text(ctx, '✓ PICKED', x + cardW / 2, cardY + 218, { f: sans('bold', 18), fill: T.red, align: 'center' });
-    cards.push({ x, y: cardY, w: cardW, h: cardH, name: c.name });
+function drawCard(ctx, s, card, x, y, w, h, key) {
+  const picked = s.picked === card.key;
+  panel(ctx, x, y, w, h, {
+    r: 12,
+    border: picked ? RED : '#6b4f2a',
+    lw: picked ? 4 : 2,
+    fill: picked ? '#fdf3d8' : '#f7ead0',
   });
+  txt(ctx, `[${key}]`, x + w - 16, y + 34, 16, RED, '"Trebuchet MS", Verdana, sans-serif', 'right', 'bold');
+  txt(ctx, card.title, x + 18, y + 46, 30, INK, 'Georgia, "Times New Roman", serif', 'left', 'bold');
+  txt(ctx, card.gain, x + 18, y + 84, 22, INK, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  txt(ctx, card.cost, x + 18, y + 114, 22, RED, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  const parts = card.effect.split(' · ');
+  txt(ctx, parts[0], x + 18, y + 150, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  if (parts[1]) txt(ctx, parts[1], x + 18, y + 174, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  ctx.save();
+  ctx.font = 'italic 15px Georgia, "Times New Roman", serif';
+  ctx.fillStyle = '#5a4632';
+  ctx.textAlign = 'left';
+  ctx.fillText(card.flavour, x + 18, y + 208);
+  ctx.restore();
+  if (picked) txt(ctx, '✓ PICKED', x + w / 2, y + h - 22, 20, RED, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  return { x, y, w, h, key: card.key };
+}
 
-  // Tavern talk strip.
-  darkPill(ctx, x0, 580, 3 * cardW + 2 * gap, 36, 18);
-  text(ctx, "TAVERN TALK — 'THE CRIMSON SLOOP ANCHORS AT SALTPIRE' · 'MORROW PAYS 2,200 GOLD FOR HER FLAG'", 640, 603, { f: sans('bold', 14), fill: T.goldPale, align: 'center' });
+function drawOfficer(ctx, o, x, y) {
+  ctx.beginPath();
+  ctx.arc(x + 22, y + 22, 20, 0, Math.PI * 2);
+  ctx.fillStyle = o.tint;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fdf6e3';
+  ctx.stroke();
+  // A face: two eyes and a smile, so the officer is a person, not a dot.
+  ctx.fillStyle = '#fdf6e3';
+  ctx.beginPath();
+  ctx.arc(x + 15, y + 18, 2.5, 0, Math.PI * 2);
+  ctx.arc(x + 29, y + 18, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x + 22, y + 26, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.strokeStyle = '#fdf6e3';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  txt(ctx, o.name, x + 52, y + 20, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  txt(ctx, o.role, x + 52, y + 42, 15, INK);
+}
 
-  // Officers strip (3 named officers with bonuses).
-  panel(ctx, 170, 640, 560, 90, 12);
-  text(ctx, 'OFFICERS', 190, 664, { f: sans('bold', 14), fill: T.red, align: 'left' });
-  const offX = [190, 370, 550];
-  CANON.officers.forEach((o, i) => {
-    const cx = offX[i] + 22, cy = 694;
-    ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, 20, 0, Math.PI * 2);
-    ctx.fillStyle = ['#2a4a7a', '#7a2a2a', '#8a6a20'][i]; ctx.fill();
-    ctx.strokeStyle = T.gold; ctx.lineWidth = 2; ctx.stroke();
-    // Simple face.
-    ctx.fillStyle = '#f2c89b';
-    ctx.beginPath(); ctx.arc(cx, cy + 2, 11, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = T.ink;
-    ctx.beginPath(); ctx.arc(cx - 4, cy, 1.8, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 4, cy, 1.8, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    text(ctx, o.name, cx + 28, cy - 2, { f: sans('bold', 14), fill: T.ink, align: 'left' });
-    text(ctx, o.role, cx + 28, cy + 16, { f: sans('bold', 12), fill: T.inkSoft, align: 'left' });
-  });
+export function renderPort(ctx, game) {
+  const { state: s, assets } = game;
+  ctx.drawImage(assets.port, 0, 0, W, H);
+  const layout = {};
+  layout.topStrip = drawTopStrip(ctx, s);
+  layout.goal = drawGoal(ctx, s, 16, 76, 480);
+  layout.shipPanel = drawShipPanel(ctx, s, 784, 76, 480);
 
-  // SAIL ON button.
-  goldPill(ctx, 760, 655, 200, 60, 16);
-  text(ctx, 'SAIL ON →  [Enter]', 860, 693, { f: sans('bold', 18), fill: T.ink, align: 'center' });
+  // The wind call, in the gap between the two top panels.
+  darkPanel(ctx, 516, 96, 248, 48, { r: 10 });
+  txt(ctx, 'READ THE WIND 2/3', 640, 116, 16, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  txt(ctx, 'VEERS → W 18 IN 18 h · CALLED', 640, 138, 14, GOLD, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.readPill = { x: 516, y: 96, w: 248, h: 48 };
 
-  // Enemy pills (right column, clear of the bottom bar).
-  panel(ctx, 1010, 640, 240, 52, 12);
-  text(ctx, '2ND SLOOP', 1130, 662, { f: sans('bold', 15), fill: T.ink, align: 'center' });
-  text(ctx, '3.4 nm · HOLDS FIRE', 1130, 682, { f: sans('bold', 13), fill: T.inkSoft, align: 'center' });
-  panel(ctx, 1010, 700, 240, 52, 12);
-  text(ctx, 'CRIMSON SLOOP', 1130, 722, { f: sans('bold', 15), fill: T.red, align: 'center' });
-  text(ctx, 'AT ANCHOR · HULL 100%', 1130, 742, { f: sans('bold', 13), fill: T.inkSoft, align: 'center' });
+  headline(ctx, 'COPPERLAW REACH', 640, 268, 80);
+  layout.headline = { text: 'COPPERLAW REACH', x: 320, y: 202, w: 640, h: 80, px: 80 };
+  goldline(ctx, 'COPPERLAW · 2ND OF 6 PORTS · STOCK POWDER BEFORE YOU SAIL', 640, 302, 26);
 
-  H.drawControls(ctx, 440, 718, 400);
-  const bb = H.drawBottomBar(ctx, S);
+  layout.cards = PORT_CARDS.map((card, i) => drawCard(ctx, s, card, 170 + i * 320, 320, 300, 260, i + 1));
 
-  layout.bottomBar = { x: 16, y: 756, w: 1248, h: 32, text: bb.text };
-  layout.sloop2 = { x: 1010, y: 640, w: 240, h: 52 };
-  layout.officers = { x: 170, y: 640, w: 560, h: 90 };
-  layout.cards = cards;
-  layout.headline = 'COPPERLAW REACH';
-  layout.shipPanel = { x: 964, y: 80, w: 300, h: 118 };
-  return layout;
+  darkPanel(ctx, 190, 600, 900, 40, { r: 20 });
+  txt(ctx, "TAVERN TALK — 'THE CRIMSON SLOOP ANCHORS AT SALTPIRE' · 'MORROW PAYS 2,200 GOLD FOR HER FLAG'", 640, 626, 16, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.tavern = { x: 190, y: 600, w: 900, h: 40 };
+
+  panel(ctx, 170, 656, 560, 74, { r: 10 });
+  txt(ctx, 'OFFICERS', 186, 678, 15, RED, '"Trebuchet MS", Verdana, sans-serif', 'left', 'bold');
+  OFFICERS.forEach((o, i) => drawOfficer(ctx, o, 186 + i * 186, 680));
+  layout.officers = { x: 170, y: 656, w: 560, h: 74 };
+
+  darkPanel(ctx, 770, 656, 180, 74, { r: 12, fill: '#8a6d2b', border: GOLD });
+  txt(ctx, 'SAIL ON →', 860, 690, 22, CREAM, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  txt(ctx, '[Enter]', 860, 716, 16, GOLD, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  layout.sailOn = { x: 770, y: 656, w: 180, h: 74 };
+
+  panel(ctx, 980, 648, 220, 48, { r: 10 });
+  txt(ctx, '2ND SLOOP', 1090, 668, 16, INK, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  txt(ctx, '3.4 nm · HOLDS FIRE', 1090, 690, 14, INK, '"Trebuchet MS", Verdana, sans-serif', 'center');
+  layout.sloop2 = { x: 980, y: 648, w: 220, h: 48 };
+  panel(ctx, 980, 702, 220, 48, { r: 10 });
+  txt(ctx, 'CRIMSON SLOOP', 1090, 722, 16, RED, '"Trebuchet MS", Verdana, sans-serif', 'center', 'bold');
+  txt(ctx, 'AT ANCHOR · HULL 100%', 1090, 744, 14, INK, '"Trebuchet MS", Verdana, sans-serif', 'center');
+  layout.sloop = { x: 980, y: 702, w: 220, h: 48 };
+
+  layout.bottomBar = drawFooter(ctx, s);
+  layout.bottomBar.text = `BALLAST ${s.ballast}t · HEEL ${s.heel}° · WIND ${s.wind} · GOLD ${s.gold.toLocaleString('en-US')} · HULL ${s.hull}%`;
+  layout.camera = { x: 640, y: 400 };
+  game.layout = layout;
 }

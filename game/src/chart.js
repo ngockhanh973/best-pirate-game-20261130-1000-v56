@@ -1,61 +1,79 @@
-// TIDEWRAKE v60 — chart: the charted sea (minimap) with grid, ports, route and YOU.
-// One job: draw the dark navy chart inset used on shots 1 and 4.
-import { T, text, font } from './theme.js';
-import { CANON } from './state.js';
+// TIDEWRAKE v61 — the chart.
+// The map is a headline feature, not a corner stamp: a big cream panel
+// with a readable route, like the feed's best entries. Six ports, one
+// route (COPPERLAW -> GULLREST -> BLACKTIDE), YOU on GULLREST. Labels sit
+// on their own side of each dot so GULLREST and YOU never collide.
+import { panel, txt, INK, NAVY, GOLD, GOLD2, RED, SANS, SERIF } from './theme.js';
 
-// Fixed port positions on the chart (fractions of the chart box).
-const PORTS = {
-  MARROW: [0.42, 0.28], COPPERLAW: [0.10, 0.62], GULLREST: [0.52, 0.52],
-  SALTPIRE: [0.72, 0.38], BLACKTIDE: [0.90, 0.62], WRECKBELL: [0.55, 0.86],
-};
-const ROUTE = ['COPPERLAW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE'];
+const PORTS = [
+  { name: 'MARROW', fx: 0.5, fy: 0.14, lx: 0, ly: -14 },
+  { name: 'SALTPIRE', fx: 0.78, fy: 0.28, lx: 6, ly: -12 },
+  { name: 'GULLREST', fx: 0.52, fy: 0.52, lx: -8, ly: -14, align: 'right' },
+  { name: 'COPPERLAW', fx: 0.22, fy: 0.62, lx: 10, ly: 4 },
+  { name: 'BLACKTIDE', fx: 0.8, fy: 0.66, lx: -10, ly: -14, align: 'right' },
+  { name: 'WRECKBELL', fx: 0.52, fy: 0.86, lx: 0, ly: 20 },
+];
+const ROUTE = ['COPPERLAW', 'GULLREST', 'BLACKTIDE'];
 
-export function drawChart(ctx, x, y, w, h, opts = {}) {
-  const { title = 'CHART 2 OF 12 · F6', showYou = true } = opts;
+export function drawChart(ctx, x, y, w, h, s) {
+  panel(ctx, x, y, w, h, { fill: '#f3e7c8', r: 10 });
+  const ix = x + 12;
+  const iy = y + 34;
+  const iw = w - 24;
+  const ih = h - 46;
+  // Sea.
   ctx.save();
-  // Navy sea.
-  ctx.fillStyle = T.navy;
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = T.gold; ctx.lineWidth = 2;
-  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = '#22385e';
+  ctx.fillRect(ix, iy, iw, ih);
   // Grid.
-  ctx.strokeStyle = 'rgba(245,185,66,0.22)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 4; i++) {
-    ctx.beginPath(); ctx.moveTo(x + (w * i) / 4, y); ctx.lineTo(x + (w * i) / 4, y + h); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x, y + (h * i) / 4); ctx.lineTo(x + w, y + (h * i) / 4); ctx.stroke();
+  ctx.strokeStyle = 'rgba(232,182,76,0.28)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(ix + (iw * i) / 6, iy);
+    ctx.lineTo(ix + (iw * i) / 6, iy + ih);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ix, iy + (ih * i) / 5);
+    ctx.lineTo(ix + iw, iy + (ih * i) / 5);
+    ctx.stroke();
   }
-  // Title.
-  text(ctx, title, x + 10, y + 20, { f: font('bold', 14), fill: T.gold, align: 'left' });
-  // Route polyline.
-  ctx.strokeStyle = T.goldPale; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  const at = (p) => ({ x: ix + p.fx * iw, y: iy + p.fy * ih });
+  // Route.
   ctx.beginPath();
-  ROUTE.forEach((p, i) => {
-    const [fx, fy] = PORTS[p];
-    const px = x + fx * w, py = y + fy * h;
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  ROUTE.forEach((name, i) => {
+    const p = at(PORTS.find((q) => q.name === name));
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
   });
+  ctx.strokeStyle = GOLD2;
+  ctx.lineWidth = 3;
   ctx.stroke();
-  // Ports: gold dots + labels.
-  for (const [name, [fx, fy]] of Object.entries(PORTS)) {
-    const px = x + fx * w, py = y + fy * h;
-    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2);
-    ctx.fillStyle = T.gold; ctx.fill();
-    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(245,185,66,0.5)'; ctx.lineWidth = 1; ctx.stroke();
-    const lx = name === 'COPPERLAW' ? px + 10 : name === 'BLACKTIDE' ? px - 10 : px;
-    const al = name === 'BLACKTIDE' ? 'right' : 'left';
-    text(ctx, name, lx, py - 9, { f: font('bold', 12), fill: T.white, align: al });
+  // Ports.
+  for (const p of PORTS) {
+    const q = at(p);
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD2;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fdf6e3';
+    ctx.stroke();
+    txt(ctx, p.name, q.x + p.lx, q.y + p.ly, 14, '#fdf6e3', SANS, p.align ?? 'center', 'bold');
   }
-  // YOU marker on GULLREST.
-  if (showYou) {
-    const [gx, gy] = PORTS.GULLREST;
-    const px = x + gx * w, py = y + gy * h;
-    ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2);
-    ctx.strokeStyle = T.white; ctx.lineWidth = 2.5; ctx.stroke();
-    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2);
-    ctx.fillStyle = T.white; ctx.fill();
-    text(ctx, 'YOU', px + 16, py + 16, { f: font('bold', 13), fill: T.white, align: 'left' });
-  }
+  // YOU, on GULLREST: a ring below the label, never on top of it.
+  const you = at(PORTS.find((q) => q.name === 'GULLREST'));
+  ctx.beginPath();
+  ctx.arc(you.x, you.y, 13, 0, Math.PI * 2);
+  ctx.strokeStyle = '#fdf6e3';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(you.x, you.y, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#fdf6e3';
+  ctx.fill();
+  txt(ctx, 'YOU', you.x, you.y + 30, 14, '#fdf6e3', SANS, 'center', 'bold');
   ctx.restore();
-  return { x, y, w, h, ports: PORTS };
+  txt(ctx, 'CHART — 6 PORTS · F6 · 2 OF 12', x + 14, y + 22, 15, RED, SANS, 'left', 'bold');
+  return { x, y, w, h };
 }
