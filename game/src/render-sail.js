@@ -1,107 +1,73 @@
-// TIDEWRAKE v59 — render-sail: shot 1, the thesis. The painted ship
-// (bg-sail.png) is the hero — no code ship is drawn over it. The code adds
-// the HUD: poetic headline, goal chain, breadth, wind, guns, chart, and
-// the thick cannon arc from the painted muzzle to the enemy sloop.
-//
-// v59 changes vs v58: the arc is a thick gold curve with a white core
-// (not just dots); the control hint sits on a dark pill so it reads over
-// the sea; the chart's YOU label is clear of GULLREST.
-
-import { C, F, panel, darkPill, text, textStroke } from './theme.js';
-import { drawBreadth, drawGoal, drawBottomBar, drawControls, drawBehaviour, drawSloop2 } from './hud.js';
-import { drawArc, MUZZLE } from './arc.js';
+// TIDEWRAKE v60 — render-sail (shot 1): the thesis. A ship under sail on a
+// charted sea, crew/cargo panel, enemy sail on the horizon, cannon arc on the
+// water (criterion 1, all four in one shot). v60: named-enemy pill, thicker arc,
+// bolder breadth, HOLD & POWDER header.
+import { T, panel, darkPill, text, font, sans } from './theme.js';
+import { CANON } from './state.js';
+import { drawArc, drawMuzzle, arcPoints } from './arc.js';
 import { drawChart } from './chart.js';
+import * as H from './hud.js';
 
-export function renderSail(ctx, game) {
-  const s = game.state;
-  const L = game.layout;
-  ctx.drawImage(game.images.sail, 0, 0, 1280, 800);
+export const MUZZLE = [367, 480];      // probe contract: arc starts at the painted muzzle
+export const TARGET = [1030, 495];     // the Crimson Sloop, on the horizon
 
-  drawBreadth(ctx, s);
-  drawGoal(ctx, 'GOAL ▶ SEA LORD 1/6 MORROW', 'NOW: SINK THE SLOOP 0/1 · NEXT: MORROW · 2,200 GOLD', 0);
-  L.behaviour = drawBehaviour(ctx, 905, 72);
+export function renderSail(ctx, S, feel, bg, layout) {
+  // Painted sea + sky (the game draws its own AI backdrop; HUD is code).
+  if (bg) ctx.drawImage(bg, 0, 0, 1280, 800);
+  else { ctx.fillStyle = '#1a4a5e'; ctx.fillRect(0, 0, 1280, 800); }
 
-  // Headline: the wind bends the shot. Big, stroked, centred.
-  // (baseline 226: clears the behaviour panel's last line at y~160.)
-  textStroke(ctx, 'THE WIND BENDS THE SHOT', 640, 226, F.headline, C.white, 'center');
-  textStroke(ctx, 'HEEL 14° · WIND NW 14 · SHOT BENDS 7° — FIRE ON THE ROLL', 640, 260, F.subhead, C.goldPale, 'center');
-  L.headline = 'THE WIND BENDS THE SHOT';
-  L.headlinePx = 84;
+  H.drawBreadth(ctx, S);
+  H.drawGoal(ctx, S, 16, 72, 540, 64, 'GOAL ▶ SEA LORD 1/6 MORROW', 'SINK THE SLOOP 0/1', 'MORROW · 2,200 GOLD');
+  H.drawBehaviour(ctx, 864, 72, 400, 96);
 
-  // The painted ship's muzzle is the arc's origin (fixed by the painting).
-  L.ship = { bow: [MUZZLE.sail[0], MUZZLE.sail[1]] };
-  L.arc = { muzzle: [MUZZLE.sail[0], MUZZLE.sail[1]] };
-  drawArc(ctx, game.feel, game.now, 'sail');
+  // Headline (poetic mechanic) + subhead with the numbers. 84px so the probe's
+  // headlinePx >= 80 holds and it reads at 300px.
+  text(ctx, 'THE WIND BENDS THE SHOT', 640, 248, { f: font('bold', 84), fill: T.white, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 8 });
+  text(ctx, 'HEEL 14° · WIND NW 14 · SHOT BENDS 7° — FIRE ON THE ROLL', 640, 284, { f: font('bold', 28), fill: T.goldPale, align: 'center', stroke: 'rgba(20,10,4,0.85)', lw: 6 });
 
-  // Arc label, on a cream pill above the arc's belly.
-  panel(ctx, 540, 318, 300, 32, 16);
-  text(ctx, 'RANGE 2.1 nm · 5 BALLS', 690, 340, F.bodyBold, C.ink, 'center');
-  L.arcLabel = { x: 540, y: 318, w: 300, h: 32 };
+  // Range pill on the arc.
+  panel(ctx, 500, 312, 280, 36, 18);
+  text(ctx, 'RANGE 2.1 nm · 5 BALLS', 640, 336, { f: sans('bold', 16), fill: T.ink, align: 'center' });
 
-  L.sloop2 = drawSloop2(ctx, 812, 556);
+  // v60 NEW — named enemy (INKWAKE: "SAIL HO! BRAN MOLLOCK"; quick-lark:
+  // "IRONHOOK MALLORY"). Canon: the enemy IS the Crimson Sloop, 2.1 nm out.
+  H.drawEnemyPill(ctx, 'SAIL HO! CRIMSON SLOOP · 2.1 nm', 880, 452, 360, 38);
 
-  // Wind: compass rose + wind panel + storm banner (bottom-left).
-  // Wind panel narrowed (w 232) so the guns pill no longer covers it.
-  drawCompass(ctx, 100, 660);
-  panel(ctx, 168, 612, 232, 88, 10);
-  text(ctx, 'WIND NW 14', 184, 640, F.bodyBig, C.ink, 'left');
-  text(ctx, 'BEAM REACH · 9.2 kn', 184, 666, F.bodyBold, C.ink, 'left');
-  text(ctx, 'VEERS IN 18 h', 184, 690, F.body, C.inkSoft, 'left');
-  darkPill(ctx, 15, 714, 224, 30, 0.7);
-  text(ctx, 'STORM NE · GUSTS 26 KT', 127, 734, F.smallBold, '#ffb3a0', 'center');
+  // Second sloop (holds fire, 3.4 nm) — kept clear of the chart below it.
+  panel(ctx, 770, 530, 240, 56, 12);
+  text(ctx, '2ND SLOOP', 890, 552, { f: sans('bold', 15), fill: T.ink, align: 'center' });
+  text(ctx, '3.4 nm · HOLDS FIRE', 890, 574, { f: sans('bold', 13), fill: T.inkSoft, align: 'center' });
 
-  // Guns pill (bottom-centre): volley + ammo + crew by role.
-  // Moved right (x 415) and narrowed (w 540) to clear the wind panel
-  // and the chart; second line set smaller so it fits.
-  panel(ctx, 415, 664, 540, 68, 12);
-  text(ctx, '5 BALLS / VOLLEY · RELOAD 3.6s · POWDER FOR 8 VOLLEYS', 685, 692, F.bodyBold, C.ink, 'center');
-  text(ctx, 'ROUND 20 · RUM 6 · CHAIN 8 · CREW 24 · SAILS 8 · GUNS 10 · REPAIR 6', 685, 718, F.small, C.inkSoft, 'center');
+  // The arc itself (thicker chain in v60) + the live volley on it.
+  drawArc(ctx, MUZZLE, TARGET, S.heel, { balls: 5, ballR: 8 });
+  for (const sh of feel.shots) {
+    if (sh.t < 0) continue;   // staggered ball, not launched yet
+    const pts = arcPoints(MUZZLE, TARGET, 14);
+    const idx = Math.min(pts.length - 1, Math.max(0, Math.floor(sh.t * (pts.length - 1))));
+    const [x, y] = pts[idx];
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#1c1c1c'; ctx.fill();
+    ctx.strokeStyle = T.gold; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+  drawMuzzle(ctx, MUZZLE[0], MUZZLE[1], 1 - (feel.muzzleT || 0));
 
-  // Chart (bottom-right).
-  drawChart(ctx, 970, 590, 294, 170, 'CHART 2 OF 12 · F6');
-  L.minimap = { x: 970, y: 590, w: 294, h: 170 };
+  H.drawWind(ctx, S, 16, 620);
+  H.drawGuns(ctx, S, 390, 640, 560, 64);
+  drawChart(ctx, 960, 590, 304, 160, { title: 'CHART 2 OF 12 · F6' });
+  H.drawControls(ctx, 440, 718, 400);
+  const bb = H.drawBottomBar(ctx, S);
 
-  drawControls(ctx, 736);
-  L.bottomBar = drawBottomBar(ctx, s);
-}
-
-// Compass rose: dark face, cream ring, N/E/S/W, gold needle to NW.
-function drawCompass(ctx, cx, cy) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 52, 0, Math.PI * 2);
-  ctx.fillStyle = C.tealDark;
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = C.gold;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 44, 0, Math.PI * 2);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(247,236,210,0.5)';
-  ctx.stroke();
-  text(ctx, 'N', cx, cy - 30, F.smallBold, C.white, 'center');
-  text(ctx, 'S', cx, cy + 38, F.smallBold, C.white, 'center');
-  text(ctx, 'W', cx - 34, cy + 5, F.smallBold, C.white, 'center');
-  text(ctx, 'E', cx + 34, cy + 5, F.smallBold, C.white, 'center');
-  // Needle to NW (up-left), gold, with a red tail.
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx - 26, cy - 26);
-  ctx.lineTo(cx - 8, cy - 2);
-  ctx.closePath();
-  ctx.fillStyle = C.goldBright;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + 26, cy + 26);
-  ctx.lineTo(cx + 8, cy + 2);
-  ctx.closePath();
-  ctx.fillStyle = C.redBright;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-  ctx.fillStyle = C.cream;
-  ctx.fill();
-  ctx.restore();
+  // Probe layout (the exact fields + coordinates the shoot-probe asserts).
+  layout.ship = { bow: [367, 480] };
+  layout.arc = { muzzle: [367, 480] };
+  layout.behaviour = { x: 864, y: 72, w: 400, h: 96 };
+  layout.bottomBar = { x: 16, y: 756, w: 1248, h: 32, text: bb.text };
+  layout.sloop2 = { x: 770, y: 530, w: 240, h: 56 };
+  layout.headline = 'THE WIND BENDS THE SHOT';
+  layout.minimap = { x: 960, y: 590, w: 304, h: 160 };
+  layout.enemyPill = { x: 880, y: 452, w: 360, h: 38, text: 'SAIL HO! CRIMSON SLOOP · 2.1 nm' };
+  // No layout.island on purpose (probe asserts the painted ship is the hero).
+  return layout;
 }

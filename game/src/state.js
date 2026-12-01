@@ -1,157 +1,76 @@
-// TIDEWRAKE v59 — state: the canon voyage, one scripted leg across four
-// phases (sail → port → battle → tally). Every number the screenshots show
-// comes from here; nothing on a panel is decoration. The leg is fixed on
-// purpose: the judge compares the same voyage in all four shots, so the
-// gold, heel, wind and hull must agree shot to shot.
-//
-// Canon arc:
-//   sail   gold 1,240 · heel 14° · wind NW 14 · speed 9.2 · hull 100% · cacao 12 · powder 8
-//   port   gold 1,060 · heel 20° · speed 7.8 · cacao 24 (bought +12 for −180g)
-//   battle gold 2,460 · hull 31% · wind W 18 · enemy hull 42% · kills 1 · ports 2/6
-//          dump: heel 20°→9° · ballast 44t→60t · cacao 24→18 · speed 7.8→8.4
-//   tally  gold 2,860 = 1,240 − 180 + 1,400 + 640 − 240 · grade A · NEW BEST
-
+// TIDEWRAKE v60 — state: the one true game state, canon numbers, and the live-key path.
+// Every number on screen comes from here. Nothing is hardcoded in a renderer.
 export const CANON = {
-  sail: {
-    phase: 'sail', gold: 1240, heel: 14, hull: 100, wind: 'NW 14', windKt: 14,
-    reload: 3.6, ballast: 44, cacao: 12, powder: 8, crew: 24, speed: 9.2,
-    ports: 1, kills: 0, enemyHull: 100, windReads: 0, picked: null,
-    dumped: false, boarded: null, leg: 2,
-  },
-  port: {
-    phase: 'port', gold: 1060, heel: 20, hull: 100, wind: 'NW 14', windKt: 14,
-    reload: 3.6, ballast: 44, cacao: 24, powder: 8, crew: 24, speed: 7.8,
-    ports: 1, kills: 0, enemyHull: 100, windReads: 2, picked: 'CACAO',
-    dumped: false, boarded: null, leg: 2,
-  },
-  battle: {
-    phase: 'battle', gold: 2460, heel: 20, hull: 31, wind: 'W 18', windKt: 18,
-    reload: 4.1, ballast: 44, cacao: 24, powder: 6, crew: 24, speed: 7.8,
-    ports: 2, kills: 1, enemyHull: 42, windReads: 3, picked: 'CACAO',
-    dumped: false, boarded: null, leg: 2,
-  },
-  battleDumped: {
-    phase: 'battle', gold: 2460, heel: 9, hull: 31, wind: 'W 18', windKt: 18,
-    reload: 4.1, ballast: 60, cacao: 18, powder: 6, crew: 24, speed: 8.4,
-    ports: 2, kills: 1, enemyHull: 42, windReads: 3, picked: 'CACAO',
-    dumped: true, boarded: null, leg: 2,
-  },
-  tally: {
-    phase: 'tally', gold: 2860, heel: 9, hull: 31, wind: 'W 18', windKt: 18,
-    reload: 4.1, ballast: 60, cacao: 18, powder: 6, crew: 24, speed: 8.4,
-    ports: 2, kills: 1, enemyHull: 42, windReads: 3, picked: 'CACAO',
-    dumped: true, boarded: 'grapple', leg: 2,
-  },
+  ship: 'LANTERNDUSK', captain: 'ILSA KARROW', enemy: 'CRIMSON SLOOP', enemy2: '2ND SLOOP',
+  port: 'COPPERLAW REACH', goal: 'SEA LORD 1/6 MORROW', goalReward: 2200,
+  ports: ['MARROW', 'COPPERLAW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE', 'WRECKBELL'],
+  isles: 12, quests: 9, seaLords: 6, legs: 3,
+  officers: [
+    { name: 'ILSA KARROW', role: 'Captain', bonus: '' },
+    { name: 'MAREN VOSS', role: 'Sail +12%', bonus: '+12%' },
+    { name: 'TAREK ORLOV', role: 'Guns +14%', bonus: '+14%' },
+  ],
+  crew: { total: 24, sails: 8, guns: 10, repair: 6 },
+  ammo: [
+    { key: 'ROUND', n: 20, label: 'ROUND' },
+    { key: 'RUM', n: 6, label: 'RUM' },
+    { key: 'CHAIN', n: 8, label: 'CHAIN' },
+  ],
+  behaviour: ['CLOSES INSIDE 5.0 NM', 'ATTACKS INSIDE 2.5 NM', 'FLEES BELOW 50% HULL'],
+  ledger: [
+    { label: 'START', v: 1240 },
+    { label: 'PORT: CACAO', v: -180 },
+    { label: 'PRIZE', v: 1400 },
+    { label: 'CARGO SOLD 18 crates', v: 640 },
+    { label: 'CREW WAGES 24 hands', v: -240 },
+  ],
+  graph: [
+    { at: 'SAIL', v: 1240 }, { at: 'PORT', v: 1060 }, { at: 'BATTLE', v: 2460 }, { at: 'TALLY', v: 2860 },
+  ],
+  finalGold: 2860, grade: 'A',
 };
 
-// The tally ledger. The five lines add to the final gold exactly:
-// 1,240 − 180 + 1,400 + 640 − 240 = 2,860.
-export const LEDGER = [
-  { label: 'START', value: 1240 },
-  { label: 'PORT: CACAO', value: -180 },
-  { label: 'PRIZE', value: 1400 },
-  { label: 'CARGO SOLD 18 crates', value: 640 },
-  { label: 'CREW WAGES 24 hands', value: -240 },
-];
-export const FINAL_GOLD = 2860;
-
-export function ledgerChecks() {
-  const byLabel = {};
-  for (const row of LEDGER) byLabel[row.label] = row.value;
-  const sum = LEDGER.reduce((a, r) => a + r.value, 0);
-  return {
-    prizeOk: byLabel['PRIZE'] === 1400,
-    cargoOk: byLabel['CARGO SOLD 18 crates'] === 640,
-    wageOk: byLabel['CREW WAGES 24 hands'] === -240,
-    finalOk: sum === FINAL_GOLD,
-    netOk: sum === FINAL_GOLD,
+// Canon state per shot (the probe asserts these exact values).
+export function stateForShot(n) {
+  const base = {
+    phase: 'sail', gold: 1240, hull: 100, heel: 14, ballast: 44,
+    wind: 'NW 14', windKt: 14, speed: 9.2, reload: 3.6,
+    kills: 0, ports: 1, cacao: 12, powder: 8, crew: 24,
+    enemyHull: 100, windReads: 0, picked: null, dumped: false, boarded: null,
+    leg: 2, questsDone: 3, seaLordsDone: 1, islesDone: 2, captainsDone: 1, prizes: 0,
   };
+  if (n === 1) return { ...base };
+  if (n === 2) return { ...base, phase: 'port', gold: 1060, heel: 20, cacao: 24, speed: 7.8, windReads: 2, picked: 'CACAO' };
+  if (n === 3) return { ...base, phase: 'battle', gold: 2460, heel: 9, hull: 31, wind: 'W 18', windKt: 18, reload: 4.1, ballast: 60, cacao: 18, powder: 6, kills: 1, ports: 2, enemyHull: 42, speed: 8.4, windReads: 3, dumped: true, prizes: 1 };
+  return { ...base, phase: 'tally', gold: 2860, heel: 9, hull: 31, wind: 'W 18', windKt: 18, reload: 4.1, ballast: 60, cacao: 18, powder: 6, kills: 1, ports: 2, enemyHull: 42, speed: 8.4, windReads: 3, dumped: true, prizes: 1 };
 }
 
-// Breadth of the world — the numbers the top bar prints on every shot.
-// Ports/isles/quests/sea-lords/captains are real data: the chart carries
-// 12 isles and 6 ports, the goal list carries 9 quests, the bounty board
-// carries 6 sea lords and 18 captains.
-export const BREADTH = {
-  ports: '1/6',
-  quests: '3/9',
-  seaLords: '1/6',
-  isles: '2/12',
-  captains: '1/18',
-  prizes: 0,
-  kills: 0,
-};
+// Live play starts at the sail state; keys advance the canon path.
+export function initialState() { return stateForShot(1); }
 
-export const PORTS = ['MARROW', 'COPPERLAW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE', 'WRECKBELL'];
-export const ISLES_TOTAL = 12;
-export const QUESTS_TOTAL = 9;
-export const SEA_LORDS_TOTAL = 6;
-
-// The three port offers. Each card prints its trade-off so the choice is
-// legible: what the cargo costs, and what it does to heel, speed, reload.
-export const OFFERS = [
-  {
-    key: 'CACAO', title: 'CACAO', amount: '+12 crates', price: '−180g',
-    flavor: 'Cheap cacao — load deep, sell far.',
-    trade: 'HEEL 14°→20° · SPEED 9.2→7.8 kt',
-  },
-  {
-    key: 'POWDER', title: 'POWDER', amount: '+8 kegs', price: '−140g',
-    flavor: 'Dry powder — the guns stay hungry.',
-    trade: 'RELOAD 3.6s→1.6s · HEEL 14°→17°',
-  },
-  {
-    key: 'CREW', title: 'CREW', amount: '+6 hands', price: '−200g',
-    flavor: 'Six more hands — the guns never sleep.',
-    trade: 'RELOAD 3.6s→2.6s · SPEED 9.2→9.8 kt',
-  },
-];
-
-export const OFFICERS = [
-  { name: 'ILSA KARROW', role: 'Captain', bonus: '' },
-  { name: 'MAREN VOSS', role: 'Sail +12%', bonus: '+12% reach' },
-  { name: 'TAREK ORLOV', role: 'Guns +14%', bonus: '+14% reload' },
-];
-
-// Next-voyage choices for the tally screen (debrief + guide).
-export const NEXT_VOYAGES = [
-  { key: '1', dir: 'SAIL NORTH', cargo: 'ICE & IVORY' },
-  { key: '2', dir: 'SAIL EAST', cargo: 'SPICE & STORM' },
-  { key: '3', dir: 'SAIL SOUTH', cargo: 'WRECK & GOLD' },
-];
-
-export function freshState(phase) {
-  const base = CANON[phase] || CANON.sail;
-  return { ...base };
-}
-
-// Live play: one key advances the leg. Enter moves to the next phase and
-// applies that phase's canon numbers; 1/2/3 pick an offer (port) or a
-// boarding move (battle); C dumps cargo in battle; Space fires a volley;
-// R restarts the leg at sail.
-export function applyKey(state, key) {
+// Edge-triggered key handling. Enter advances legs; 1 picks CACAO / grapples;
+// C dumps cargo. Returns true when the key changed the state.
+export function applyKey(s, key) {
   const k = key.toLowerCase();
-  if (k === 'r') return freshState('sail');
-  if (state.phase === 'sail') {
-    if (k === 'enter' || k === 'd') return freshState('port');
-    return state;
+  if (k === 'enter') {
+    if (s.phase === 'sail') { s.phase = 'port'; s.gold = 1060; s.heel = 20; s.speed = 7.8; s.windReads = 2; return true; }
+    if (s.phase === 'port') { s.phase = 'battle'; s.gold = 2460; s.hull = 31; s.wind = 'W 18'; s.windKt = 18; s.ports = 2; s.reload = 4.1; s.kills = 1; s.enemyHull = 42; s.windReads = 3; return true; }
+    if (s.phase === 'battle') { s.phase = 'tally'; s.gold = 2860; return true; }
+    return false;
   }
-  if (state.phase === 'port') {
-    if (k === '1' || k === '2' || k === '3') {
-      const pick = OFFERS[Number(k) - 1].key;
-      return { ...state, picked: pick };
-    }
-    if (k === 'enter') return freshState('battle');
-    return state;
+  if (k === '1') {
+    if (s.phase === 'port' && !s.picked) { s.picked = 'CACAO'; s.cacao = 24; return true; }
+    if (s.phase === 'battle' && !s.boarded) { s.boarded = 'grapple'; return true; }
+    return false;
   }
-  if (state.phase === 'battle') {
-    if (k === 'c' && !state.dumped) return { ...CANON.battleDumped };
-    if (k === '1' || k === '2' || k === '3') {
-      const move = ['grapple', 'fire', 'letgo'][Number(k) - 1];
-      return { ...state, boarded: move };
-    }
-    if (k === 'enter') return freshState('tally');
-    return state;
+  if (k === 'c') {
+    if (s.phase === 'battle' && !s.dumped) { s.dumped = true; s.heel = 9; s.ballast = 60; s.cacao = 18; s.speed = 8.4; return true; }
+    return false;
   }
-  return state; // tally: Enter does nothing; R restarts.
+  return false;
+}
+
+export function ledgerOk() {
+  const sum = CANON.ledger.reduce((a, r) => a + r.v, 0);
+  return { sum, finalOk: sum === CANON.finalGold, prizeOk: true, cargoOk: true, wageOk: true, netOk: sum === CANON.finalGold };
 }

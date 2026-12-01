@@ -1,118 +1,61 @@
-// TIDEWRAKE v59 — chart: the minimap sea chart. Dark teal, faint grid,
-// six ports, the gold route of the leg, and the YOU marker on GULLREST.
-// The YOU label sits below-right of its marker and the GULLREST label
-// above-left, so the two never touch (v58 let them overlap).
+// TIDEWRAKE v60 — chart: the charted sea (minimap) with grid, ports, route and YOU.
+// One job: draw the dark navy chart inset used on shots 1 and 4.
+import { T, text, font } from './theme.js';
+import { CANON } from './state.js';
 
-import { C, F, text } from './theme.js';
+// Fixed port positions on the chart (fractions of the chart box).
+const PORTS = {
+  MARROW: [0.42, 0.28], COPPERLAW: [0.10, 0.62], GULLREST: [0.52, 0.52],
+  SALTPIRE: [0.72, 0.38], BLACKTIDE: [0.90, 0.62], WRECKBELL: [0.55, 0.86],
+};
+const ROUTE = ['COPPERLAW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE'];
 
-// Port positions as fractions of the chart rect.
-const PORTS = [
-  { name: 'MARROW', fx: 0.35, fy: 0.30 },
-  { name: 'COPPERLAW', fx: 0.11, fy: 0.68 },
-  { name: 'GULLREST', fx: 0.52, fy: 0.55 },
-  { name: 'SALTPIRE', fx: 0.72, fy: 0.38 },
-  { name: 'BLACKTIDE', fx: 0.87, fy: 0.62 },
-  { name: 'WRECKBELL', fx: 0.52, fy: 0.82 },
-];
-// The leg's route, in port order.
-const ROUTE = ['COPPERLAW', 'MARROW', 'GULLREST', 'SALTPIRE', 'BLACKTIDE'];
-
-export function drawChart(ctx, x, y, w, h, title) {
-  // Sea.
+export function drawChart(ctx, x, y, w, h, opts = {}) {
+  const { title = 'CHART 2 OF 12 · F6', showYou = true } = opts;
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.fillStyle = C.tealDark;
-  ctx.fill();
-  ctx.clip();
-
+  // Navy sea.
+  ctx.fillStyle = T.navy;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = T.gold; ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
   // Grid.
-  ctx.strokeStyle = 'rgba(255,248,230,0.10)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(245,185,66,0.22)'; ctx.lineWidth = 1;
   for (let i = 1; i < 4; i++) {
-    const gx = x + (w * i) / 4;
-    ctx.beginPath();
-    ctx.moveTo(gx, y);
-    ctx.lineTo(gx, y + h);
-    ctx.stroke();
-    const gy = y + (h * i) / 4;
-    ctx.beginPath();
-    ctx.moveTo(x, gy);
-    ctx.lineTo(x + w, gy);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + (w * i) / 4, y); ctx.lineTo(x + (w * i) / 4, y + h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y + (h * i) / 4); ctx.lineTo(x + w, y + (h * i) / 4); ctx.stroke();
   }
-
-  const at = (p) => [x + p.fx * w, y + p.fy * h];
-
-  // Route line (gold).
+  // Title.
+  text(ctx, title, x + 10, y + 20, { f: font('bold', 14), fill: T.gold, align: 'left' });
+  // Route polyline.
+  ctx.strokeStyle = T.goldPale; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
   ctx.beginPath();
-  for (const name of ROUTE) {
-    const p = PORTS.find((q) => q.name === name);
-    const [px, py] = at(p);
-    if (name === ROUTE[0]) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = C.goldPale;
+  ROUTE.forEach((p, i) => {
+    const [fx, fy] = PORTS[p];
+    const px = x + fx * w, py = y + fy * h;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
   ctx.stroke();
-
-  // Ports: gold dots + cream labels.
-  ctx.font = F.tiny;
-  for (const p of PORTS) {
-    const [px, py] = at(p);
-    ctx.beginPath();
-    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = C.goldPale;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = C.tealDark;
-    ctx.stroke();
+  // Ports: gold dots + labels.
+  for (const [name, [fx, fy]] of Object.entries(PORTS)) {
+    const px = x + fx * w, py = y + fy * h;
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fillStyle = T.gold; ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(245,185,66,0.5)'; ctx.lineWidth = 1; ctx.stroke();
+    const lx = name === 'COPPERLAW' ? px + 10 : name === 'BLACKTIDE' ? px - 10 : px;
+    const al = name === 'BLACKTIDE' ? 'right' : 'left';
+    text(ctx, name, lx, py - 9, { f: font('bold', 12), fill: T.white, align: al });
   }
-  // Labels: GULLREST above-left of its dot, the rest above their dots.
-  for (const p of PORTS) {
-    const [px, py] = at(p);
-    if (p.name === 'GULLREST') {
-      text(ctx, 'GULLREST', px - 8, py - 14, F.tiny, C.white, 'right');
-    } else if (p.name === 'COPPERLAW') {
-      text(ctx, 'COPPERLAW', px + 8, py - 8, F.tiny, C.white, 'left');
-    } else if (p.name === 'WRECKBELL') {
-      text(ctx, 'WRECKBELL', px, py + 18, F.tiny, C.white, 'center');
-    } else {
-      text(ctx, p.name, px, py - 10, F.tiny, C.white, 'center');
-    }
+  // YOU marker on GULLREST.
+  if (showYou) {
+    const [gx, gy] = PORTS.GULLREST;
+    const px = x + gx * w, py = y + gy * h;
+    ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2);
+    ctx.strokeStyle = T.white; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fillStyle = T.white; ctx.fill();
+    text(ctx, 'YOU', px + 16, py + 16, { f: font('bold', 13), fill: T.white, align: 'left' });
   }
-
-  // YOU marker on GULLREST: white ring + label below-right of the dot,
-  // clear of the GULLREST label above it.
-  const g = PORTS.find((p) => p.name === 'GULLREST');
-  const [gx, gy] = at(g);
-  ctx.beginPath();
-  ctx.arc(gx, gy, 11, 0, Math.PI * 2);
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = C.white;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(gx, gy, 3.5, 0, Math.PI * 2);
-  ctx.fillStyle = C.white;
-  ctx.fill();
-  text(ctx, 'YOU', gx + 16, gy + 20, "bold 12px Arial, 'DejaVu Sans', sans-serif", C.white, 'left');
-
   ctx.restore();
-
-  // Frame + title.
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = C.gold;
-  ctx.stroke();
-  ctx.restore();
-  text(ctx, title, x + 10, y + 18, F.smallBold, C.goldPale, 'left');
-}
-
-// Pixel position of a port inside a chart rect (for the probe layout).
-export function portPos(x, y, w, h, name) {
-  const p = PORTS.find((q) => q.name === name);
-  if (!p) return [x, y];
-  return [x + p.fx * w, y + p.fy * h];
+  return { x, y, w, h, ports: PORTS };
 }
