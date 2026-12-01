@@ -1,17 +1,22 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>TIDEWRAKE — a pirate leg in four shots</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  html, body { margin: 0; padding: 0; background: #101623; height: 100%; }
-  body { display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; width: 1280px; height: 800px; background: #1a2332; }
-</style>
+<head><meta charset="utf-8">
+<title>TIDEWRAKE — Sail, Trade, Sink the Crimson Sloop</title>
+<style>html,body{margin:0;padding:0;background:#0e1a2a}canvas{display:block;width:1280px;height:800px}</style>
 </head>
 <body>
 <canvas id="game" width="1280" height="800"></canvas>
-<script type="module" src="./src/main.js"></script>
+<script src="src/theme.js"></script>
+<script src="src/state.js"></script>
+<script src="src/wind.js"></script>
+<script src="src/chart.js"></script>
+<script src="src/arc.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/render-sail.js"></script>
+<script src="src/render-port.js"></script>
+<script src="src/render-battle.js"></script>
+<script src="src/render-tally.js"></script>
+<script src="src/main.js"></script>
+<script src="src/probe.js"></script>
 </body>
 </html>

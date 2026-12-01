@@ -1,89 +1,51 @@
-// TIDEWRAKE cannon arc: one thick arc from the bow to the enemy, gold balls
-// riding it, the range in a big red pill like a chart office stamp, and the
-// shot named with its range and its guns. The arc is the shot you can see.
-
-import { CREAM, GOLD, RED, INK, pill, text } from './theme.js';
-
-/** Quadratic arc from the muzzle over the sea to the target. lift is how high it rises. */
-export function arcPoint(muzzle, target, t, lift = 100) {
-  const cx = (muzzle.x + target.x) / 2;
-  const cy = Math.min(muzzle.y, target.y) - lift;
-  const u = 1 - t;
-  return {
-    x: u * u * muzzle.x + 2 * u * t * cx + t * t * target.x,
-    y: u * u * muzzle.y + 2 * u * t * cy + t * t * target.y,
-  };
-}
-
-/** Draw the arc path: a gold outer glow, then a thick white core. */
-export function drawArcPath(ctx, muzzle, target, lift = 100) {
-  const cx = (muzzle.x + target.x) / 2;
-  const cy = Math.min(muzzle.y, target.y) - lift;
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = GOLD;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.moveTo(muzzle.x, muzzle.y);
-  ctx.quadraticCurveTo(cx, cy, target.x, target.y);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(muzzle.x, muzzle.y);
-  ctx.quadraticCurveTo(cx, cy, target.x, target.y);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** Draw the live volley balls riding the arc. Each ball is a gold shot. */
-export function drawBalls(ctx, muzzle, target, shots, lift = 100) {
-  for (const b of shots) {
-    const p = arcPoint(muzzle, target, b.t, lift);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = GOLD;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(p.x - 3, p.y - 3, 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff3c4';
-    ctx.fill();
+// arc.js — TIDEWRAKE v64: the cannon arc. Five balls ride one bent trajectory
+// from the bow to the enemy: the wind bends every shot, so the arc is the
+// twist made visible. A volley lasts 0.85s and fires every 1.2s; the five
+// balls are staggered so a mid-volley moment is always catchable.
+(function (global) {
+  'use strict';
+  var VOLLEY_S = 0.85, CYCLE_S = 1.2;
+  // Quadratic bezier from bow to target, lifted toward the wind.
+  function arcPoint(bow, target, lift, t) {
+    var mx = (bow.x + target.x) / 2, my = Math.min(bow.y, target.y) - lift;
+    var u = 1 - t;
+    return {
+      x: u * u * bow.x + 2 * u * t * mx + t * t * target.x,
+      y: u * u * bow.y + 2 * u * t * my + t * t * target.y
+    };
   }
-}
-
-/**
- * The range pill: big and red, the way a chart office stamps a range.
- * Records layout.rangePill for the probe.
- */
-export function drawRangePill(ctx, layout, x, y, rangeNm, balls) {
-  const r = pill(ctx, x, y, 292, 46, RED, `RANGE ${rangeNm} nm · ${balls} BALLS`, 'bold 23px Georgia, serif', CREAM, '#7d0d18');
-  layout.rangePill = { ...r, fill: 'red' };
-  return r;
-}
-
-/** The shot pill under the arc: what is loaded, how far, how many guns. */
-export function drawShotPill(ctx, layout, x, y, shot, metres, guns) {
-  const r = pill(ctx, x, y, 300, 42, CREAM, `${shot} SHOT · ${metres} m · ${guns} GUNS`, 'bold 20px Georgia, serif', INK, '#3a2a1a');
-  layout.shotPill = r;
-  return r;
-}
-
-/** The target ring around the enemy ship. */
-export function drawTargetRing(ctx, layout, cx, cy, r) {
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = GOLD;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r - 9, 0, Math.PI * 2);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = 'rgba(212,160,23,0.6)';
-  ctx.stroke();
-  layout.targetRing = { x: cx, y: cy, r };
-}
+  function drawArc(ctx, bow, target, lift, balls) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,240,200,0.9)'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (var i = 0; i <= 24; i++) {
+      var p = arcPoint(bow, target, lift, i / 24);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(201,162,39,0.85)'; ctx.lineWidth = 2;
+    ctx.stroke();
+    var maxT = -1;
+    for (var j = 0; j < balls.length; j++) {
+      var t = balls[j]; if (t > maxT) maxT = t;
+      var bp = arcPoint(bow, target, lift, t);
+      ctx.fillStyle = '#e8b73c'; ctx.strokeStyle = '#241a12'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, 8, 0, 7); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+    return { muzzle: { x: bow.x, y: bow.y }, maxT: maxT };
+  }
+  // Volley timing: balls share one clock, staggered 0.06s apart.
+  function volleyBalls(clock) {
+    var c = clock % CYCLE_S;
+    if (c > VOLLEY_S) return [];
+    var out = [];
+    for (var j = 0; j < 5; j++) {
+      var t = (c - j * 0.06) / VOLLEY_S;
+      if (t >= 0 && t <= 1) out.push(t);
+    }
+    return out;
+  }
+  var CANON = { volleyDmg: 127, enemyPct: 42, enemyHpLeft: 93, hits: [29, 29, 69] };
+  global.TW_ARC = { drawArc: drawArc, volleyBalls: volleyBalls, arcPoint: arcPoint, CANON: CANON, VOLLEY_S: VOLLEY_S, CYCLE_S: CYCLE_S };
+})(window);
