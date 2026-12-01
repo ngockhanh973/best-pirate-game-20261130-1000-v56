@@ -1,165 +1,128 @@
-// main.js — TIDEWRAKE v62: the game loop.
-// One job: own the canvas, the phase machine, the keys and the frame.
-// Sail -> port -> battle -> tally, driven by Enter / 1-2-3 / C, with Space
-// to fire and WASD to work the helm (the arc answers at once). ?shot=N
-// stages the canon state for that screenshot; the live path plays it for
-// real. The volley fires every 1.2s in the sea phases so a mid-volley shot
-// is always a few frames away.
-(function (global) {
-  'use strict';
-  var ST = global.TW_STATE;
-  var ARC = global.TW_ARC;
+// TIDEWRAKE main: boot the game, run the loop, take the keys, keep the arc
+// alive. A volley fires every 1.2 s and flies 0.85 s, five balls staggered
+// along the arc, so a screenshot always catches shot mid-flight. The game
+// reports itself on window.__game and window.__probe for the probe.
 
-  var W = 1280, H = 800;
-  var canvas = document.getElementById('game');
-  canvas.width = W;
-  canvas.height = H;
-  var ctx = canvas.getContext('2d');
+import { createState, enterPort, pickCard, enterBattle, dumpCargo, board, enterTally, stageShot } from './state.js';
+import { renderSail } from './render-sail.js';
+import { renderPort } from './render-port.js';
+import { renderBattle } from './render-battle.js';
+import { renderTally } from './render-tally.js';
+import { buildProbe } from './probe.js';
 
-  var params = new URLSearchParams(location.search);
-  var shotN = parseInt(params.get('shot') || '0', 10);
-  var staged = shotN >= 1 && shotN <= 4;
-  var state = staged ? ST.stagedState(shotN) : ST.baseState();
-  var aim = { dx: 0, dy: 0 };
-  var voyage = 0;
+const W = 1280;
+const H = 800;
+const VOLLEY_EVERY = 1.2;
+const VOLLEY_FLIGHT = 0.85;
 
-  var feel = {
-    shots: [], smoke: [], trauma: 0,
-    lastVolley: null, timer: ARC.VOLLEY_EVERY, volleyActive: false
-  };
-  if (state.phase === 'battle' && state.dumped) {
-    feel.lastVolley = { dmg: 127, hits: [29, 29, 69] };
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const game = {
+  state: createState(),
+  feel: { shots: [], smoke: [], trauma: 0 },
+  layout: {},
+  images: {},
+  ready: false,
+  staged: 0,
+  volleyTimer: 0,
+  pressed: new Set(),
+};
+
+const BG = {
+  sail: 'assets/bg-sail.png',
+  port: 'assets/bg-port.jpg',
+  battle: 'assets/bg-battle.png',
+  tally: 'assets/bg-tally.jpg',
+};
+let loaded = 0;
+const total = Object.keys(BG).length;
+for (const [key, src] of Object.entries(BG)) {
+  const img = new Image();
+  img.onload = () => { game.images[key] = img; loaded += 1; };
+  img.onerror = () => { loaded += 1; };
+  img.src = src;
+}
+
+// Stage a screenshot shot from the URL (?shot=1..4).
+const params = new URLSearchParams(location.search);
+const shot = Number(params.get('shot') || 0);
+if (shot >= 1 && shot <= 4) {
+  game.staged = shot;
+  stageShot(game.state, shot);
+}
+
+// Input is edge-triggered: a press lives one frame, then it is cleared.
+addEventListener('keydown', (e) => {
+  const k = e.key === ' ' ? ' ' : e.key.toLowerCase();
+  if (k === 'enter' || k === ' ' || k === 'c' || k === '1' || k === '2' || k === '3') {
+    game.pressed.add(k);
+    e.preventDefault();
   }
+});
 
-  var layout = {};
-  global.TW_LAYOUT = layout;
-
-  var BG_FILES = {
-    sail: 'assets/bg-sail.png',
-    port: 'assets/bg-port.jpg',
-    battle: 'assets/bg-battle.png',
-    tally: 'assets/bg-tally.jpg'
-  };
-  var bgs = {};
-  var loaded = 0, total = 4, started = false;
-
-  function muzzleTarget() {
-    if (state.phase === 'battle') {
-      var b = global.TW_RENDER_BATTLE.BOW, t = global.TW_RENDER_BATTLE.TARGET;
-      return { muzzle: b, target: { x: t.x + aim.dx, y: t.y + aim.dy } };
-    }
-    var b2 = global.TW_RENDER_SAIL.BOW, t2 = global.TW_RENDER_SAIL.TARGET;
-    return { muzzle: b2, target: { x: t2.x + aim.dx, y: t2.y + aim.dy } };
+function fireVolley() {
+  const s = game.state;
+  if (s.phase !== 'sail' && s.phase !== 'battle') return;
+  for (let i = 0; i < 5; i += 1) {
+    game.feel.shots.push({ t: i * 0.08 });
   }
+}
 
-  function fire() {
-    var mt = muzzleTarget();
-    ARC.fireVolley(feel, mt.muzzle, mt.target);
-    feel.volleyActive = true;
+function handleInput() {
+  const s = game.state;
+  if (game.pressed.has('enter')) {
+    if (s.phase === 'sail') enterPort(s);
+    else if (s.phase === 'port') enterBattle(s);
+    else if (s.phase === 'battle') enterTally(s);
   }
-
-  var pressed = {};
-  global.addEventListener('keydown', function (e) {
-    if (e.repeat) return;
-    var k = e.key.toLowerCase();
-    pressed[k] = true;
-    if (k === ' ' || k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') e.preventDefault();
-  });
-
-  function endFrameInput() {
-    for (var k in pressed) delete pressed[k];
+  if (game.pressed.has('1') || game.pressed.has('2') || game.pressed.has('3')) {
+    const n = game.pressed.has('1') ? 1 : game.pressed.has('2') ? 2 : 3;
+    if (s.phase === 'port') pickCard(s, n);
+    else if (s.phase === 'battle') board(s, n);
   }
+  if (game.pressed.has('c')) dumpCargo(s);
+  if (game.pressed.has(' ')) fireVolley();
+  game.pressed.clear();
+}
 
-  function update(dt) {
-    var k;
-    if (pressed['enter']) {
-      if (state.phase === 'sail') { ST.toPort(state); aim = { dx: 0, dy: 0 }; }
-      else if (state.phase === 'port') { ST.toBattle(state); aim = { dx: 0, dy: 0 }; }
-      else if (state.phase === 'battle') { ST.toTally(state); }
-      else if (state.phase === 'tally') { state = ST.nextLeg(state); aim = { dx: 0, dy: 0 }; }
+function updateFeel(dt) {
+  const s = game.state;
+  if (s.phase === 'sail' || s.phase === 'battle') {
+    game.volleyTimer -= dt;
+    if (game.volleyTimer <= 0) {
+      fireVolley();
+      game.volleyTimer = VOLLEY_EVERY;
     }
-    if (state.phase === 'port') {
-      if (pressed['1']) ST.pickCard(state, 'CACAO');
-      if (pressed['2']) ST.pickCard(state, 'POWDER');
-      if (pressed['3']) ST.pickCard(state, 'CREW');
-    }
-    if (state.phase === 'battle') {
-      if (pressed['c']) ST.dumpCargo(state);
-      if (pressed['1']) ST.boardGrapple(state);
-      if (pressed['2']) state.boarded = 'fire';
-      if (pressed['3']) state.boarded = 'letgo';
-    }
-    if (state.phase === 'tally') {
-      if (pressed['1']) voyage = 1;
-      if (pressed['2']) voyage = 2;
-      if (pressed['3']) voyage = 3;
-    }
-    if (pressed[' ']) {
-      if (state.phase === 'sail' || state.phase === 'battle') fire();
-    }
-    if (pressed['a'] || pressed['arrowleft']) aim.dx = Math.max(-40, aim.dx - 8);
-    if (pressed['d'] || pressed['arrowright']) aim.dx = Math.min(40, aim.dx + 8);
-    if (pressed['w'] || pressed['arrowup']) aim.dy = Math.max(-30, aim.dy - 8);
-    if (pressed['s'] || pressed['arrowdown']) aim.dy = Math.min(30, aim.dy + 8);
-
-    if (state.phase === 'sail' || state.phase === 'battle') {
-      feel.timer += dt;
-      if (feel.timer >= ARC.VOLLEY_EVERY) {
-        feel.timer = 0;
-        fire();
-      }
-    }
-    ARC.updateVolley(feel, dt, function () {
-      if (state.phase === 'battle' && feel.shots.length === 0) {
-        feel.lastVolley = { dmg: 127, hits: [29, 29, 69] };
-      }
-    });
-    if (feel.volleyActive && feel.shots.length === 0) feel.volleyActive = false;
-    endFrameInput();
   }
+  for (const b of game.feel.shots) b.t += dt / VOLLEY_FLIGHT;
+  game.feel.shots = game.feel.shots.filter((b) => b.t < 1);
+  game.feel.trauma = Math.max(0, game.feel.trauma - dt * 2);
+}
 
-  function render() {
-    for (var k in layout) delete layout[k];
-    ctx.save();
-    if (feel.trauma > 0.01) {
-      ctx.translate((Math.random() - 0.5) * feel.trauma * 14, (Math.random() - 0.5) * feel.trauma * 10);
-    }
-    var bg = bgs[state.phase] || bgs.sail;
-    if (state.phase === 'sail') global.TW_RENDER_SAIL.draw(ctx, state, feel, bg, layout);
-    else if (state.phase === 'port') global.TW_RENDER_PORT.draw(ctx, state, feel, bg, layout);
-    else if (state.phase === 'battle') global.TW_RENDER_BATTLE.draw(ctx, state, feel, bg, layout);
-    else global.TW_RENDER_TALLY.draw(ctx, state, feel, bg, layout);
-    ctx.restore();
-    global.TW_PROBE.sync(state, layout);
-  }
+function render() {
+  const s = game.state;
+  game.layout = {};
+  ctx.clearRect(0, 0, W, H);
+  if (s.phase === 'sail') renderSail(ctx, game);
+  else if (s.phase === 'port') renderPort(ctx, game);
+  else if (s.phase === 'battle') renderBattle(ctx, game);
+  else renderTally(ctx, game);
+}
 
-  var game = { feel: feel, ready: false };
-  global.__game = { game: game };
-  Object.defineProperty(game, 'state', { get: function () { return state; } });
-  Object.defineProperty(game, 'voyage', { get: function () { return voyage; } });
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  handleInput();
+  updateFeel(dt);
+  render();
+  window.__probe = buildProbe(game);
+  window.__game = { game };
+  if (loaded >= total) game.ready = true;
+  requestAnimationFrame(frame);
+}
 
-  var last = 0;
-  function loop(now) {
-    var dt = Math.min(0.05, (now - last) / 1000 || 0.016);
-    last = now;
-    update(dt);
-    render();
-    if (!game.ready) game.ready = true;
-    global.requestAnimationFrame(loop);
-  }
-
-  function start() {
-    if (started) return;
-    started = true;
-    global.requestAnimationFrame(loop);
-  }
-
-  Object.keys(BG_FILES).forEach(function (phase) {
-    var img = new Image();
-    img.onload = function () { bgs[phase] = img; if (++loaded >= total) start(); };
-    img.onerror = function () { if (++loaded >= total) start(); };
-    img.src = BG_FILES[phase];
-  });
-  // Never wait forever on an image: the game must come up.
-  global.setTimeout(function () { start(); }, 2000);
-})(window);
+window.__game = { game };
+window.__probe = buildProbe(game);
+requestAnimationFrame(frame);

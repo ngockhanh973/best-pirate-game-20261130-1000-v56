@@ -1,105 +1,93 @@
-// chart.js — TIDEWRAKE v62: the charted sea.
-// One job: draw the port map. Ports are dots on a dark chart with a route
-// line and a YOU marker. v62 fix: every port label is clamped inside the
-// chart with a 16px inset, so no label is ever cut by the panel edge
-// (v61 clipped MARROW at the top and WRECKBELL at the bottom).
-(function (global) {
-  'use strict';
-  var T = global.TW_THEME;
-  var ST = global.TW_STATE;
+// TIDEWRAKE chart: the six ports on a dark sea chart, the route inked from
+// Copperlaw through Gullrest to you, every label clamped inside the map so
+// no name ever falls off the edge.
 
-  var INSET = 16;
+import { CREAM, GOLD, INK, RED, NAVY, clamp, darkPanel, text, textL } from './theme.js';
 
-  function drawChart(ctx, x, y, w, h, s, layout) {
-    var mapX = x + 8, mapY = y + 30, mapW = w - 16, mapH = h - 38;
-    T.panel(ctx, x, y, w, h, T.NAVY_DARK, T.INK, 2);
-    T.text(ctx, 'CHART — 6 PORTS · F6 · 2 OF 12', x + 12, y + 20,
-      'bold 15px ' + T.FONT_BODY, T.RED, 'left', 'middle');
+export const PORTS = [
+  { name: 'MORROW', x: 0.52, y: 0.16 },
+  { name: 'SALTPIRE', x: 0.82, y: 0.30 },
+  { name: 'GULLREST', x: 0.30, y: 0.55 },
+  { name: 'COPPERLAW', x: 0.10, y: 0.68 },
+  { name: 'BLACKTIDE', x: 0.68, y: 0.66 },
+  { name: 'WRECKBELL', x: 0.44, y: 0.86 },
+];
+export const ROUTE = ['COPPERLAW', 'GULLREST', 'YOU'];
 
-    ctx.save();
-    ctx.fillStyle = '#1a2c52';
-    ctx.fillRect(mapX, mapY, mapW, mapH);
-    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
-    ctx.lineWidth = 1;
-    var gx, gy;
-    for (gx = 1; gx < 4; gx++) {
-      ctx.beginPath();
-      ctx.moveTo(mapX + mapW * gx / 4, mapY);
-      ctx.lineTo(mapX + mapW * gx / 4, mapY + mapH);
-      ctx.stroke();
-    }
-    for (gy = 1; gy < 3; gy++) {
-      ctx.beginPath();
-      ctx.moveTo(mapX, mapY + mapH * gy / 3);
-      ctx.lineTo(mapX + mapW, mapY + mapH * gy / 3);
-      ctx.stroke();
-    }
-
-    function plot(px, py) {
-      return {
-        x: mapX + INSET + (px / 100) * (mapW - INSET * 2),
-        y: mapY + INSET + (py / 100) * (mapH - INSET * 2)
-      };
-    }
-
-    // Sailed route: Copperlaw -> Gullrest -> you.
-    var route = [plot(10, 68), plot(30, 52), plot(52, 58)];
-    ctx.strokeStyle = T.GOLD;
-    ctx.lineWidth = 2;
+/**
+ * Draw the chart panel. x,y,w,h is the whole panel; the map sits inside it
+ * under the title. Records layout.minimap (with portLabels) for the probe.
+ */
+export function drawChart(ctx, layout, x, y, w, h) {
+  const m = darkPanel(ctx, x, y, w, h, 12);
+  text(ctx, 'CHART — 6 PORTS · F6 · 2 OF 12', x + w / 2, y + 20, 'bold 17px Georgia, serif', RED);
+  const mapX = x + 14;
+  const mapY = y + 36;
+  const mapW = w - 28;
+  const mapH = h - 50;
+  // Chart grid.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(246,239,220,0.16)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i += 1) {
     ctx.beginPath();
-    ctx.moveTo(route[0].x, route[0].y);
-    ctx.lineTo(route[1].x, route[1].y);
-    ctx.lineTo(route[2].x, route[2].y);
+    ctx.moveTo(mapX + (mapW * i) / 4, mapY);
+    ctx.lineTo(mapX + (mapW * i) / 4, mapY + mapH);
     ctx.stroke();
-
-    var labels = [];
-    ST.PORTS.forEach(function (p) {
-      var pt = plot(p.x, p.y);
-      ctx.fillStyle = T.GOLD;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = T.INK;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      var font = 'bold 13px ' + T.FONT_BODY;
-      var tw = T.textW(ctx, p.name, font);
-      var lx = T.clamp(pt.x - tw / 2, mapX + 4, mapX + mapW - 4 - tw);
-      var ly = pt.y - 12;
-      if (ly < mapY + 12) ly = pt.y + 20;
-      if (ly > mapY + mapH - 4) ly = pt.y - 12;
-      T.text(ctx, p.name, lx, ly, font, T.CREAM, 'left', 'middle');
-      labels.push({ text: p.name, x: lx, y: ly - 7, w: tw, h: 14 });
-    });
-
-    // YOU marker: white ring on the route.
-    var you = plot(52, 58);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(you.x, you.y, 10, 0, Math.PI * 2);
+    ctx.moveTo(mapX, mapY + (mapH * i) / 4);
+    ctx.lineTo(mapX + mapW, mapY + (mapH * i) / 4);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(you.x, you.y, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    var youFont = 'bold 13px ' + T.FONT_BODY;
-    var youW = T.textW(ctx, 'YOU', youFont);
-    var youX = T.clamp(you.x - youW / 2, mapX + 4, mapX + mapW - 4 - youW);
-    // The YOU label sits ABOVE the dot by default: below it, it collided
-    // with WRECKBELL in the short (sail) chart.
-    var youY = you.y - 20;
-    if (youY < mapY + 12) youY = you.y + 22;
-    T.text(ctx, 'YOU', youX, youY, youFont, '#ffffff', 'left', 'middle');
-    labels.push({ text: 'YOU', x: youX, y: youY - 7, w: youW, h: 14 });
-
-    ctx.restore();
-
-    if (layout) {
-      layout.minimap = { x: x, y: y, w: w, h: h, mapX: mapX, mapY: mapY, mapW: mapW, mapH: mapH, portLabels: labels };
-    }
-    return { x: x, y: y, w: w, h: h };
   }
-
-  global.TW_CHART = { drawChart: drawChart, INSET: INSET };
-})(window);
+  ctx.restore();
+  const at = (p) => ({ x: mapX + p.x * mapW, y: mapY + p.y * mapH });
+  // Route: Copperlaw -> Gullrest -> you.
+  const pts = ROUTE.map((name) => {
+    if (name === 'YOU') return { x: mapX + 0.52 * mapW, y: mapY + 0.52 * mapH };
+    return at(PORTS.find((p) => p.name === name));
+  });
+  ctx.save();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  ctx.lineTo(pts[1].x, pts[1].y);
+  ctx.lineTo(pts[2].x, pts[2].y);
+  ctx.stroke();
+  ctx.restore();
+  // Ports and their labels, clamped inside the map.
+  const labels = [];
+  for (const p of PORTS) {
+    const pos = at(p);
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, 6, 0, Math.PI * 2);
+    ctx.fillStyle = GOLD;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = NAVY;
+    ctx.stroke();
+    ctx.font = 'bold 14px Georgia, serif';
+    const tw = ctx.measureText(p.name).width;
+    const lx = clamp(pos.x - tw / 2, mapX + 2, mapX + mapW - tw - 2);
+    const ly = clamp(pos.y - 16, mapY + 12, mapY + mapH - 8);
+    textL(ctx, p.name, lx, ly, 'bold 14px Georgia, serif', CREAM);
+    labels.push({ x: lx, y: ly - 7, w: tw, h: 14, name: p.name });
+  }
+  // You: a white ring on the route.
+  const you = pts[2];
+  ctx.beginPath();
+  ctx.arc(you.x, you.y, 10, 0, Math.PI * 2);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.font = 'bold 14px Georgia, serif';
+  const ytw = ctx.measureText('YOU').width;
+  const ylx = clamp(you.x - ytw / 2, mapX + 2, mapX + mapW - ytw - 2);
+  const yly = clamp(you.y - 20, mapY + 12, mapY + mapH - 8);
+  textL(ctx, 'YOU', ylx, yly, 'bold 14px Georgia, serif', CREAM);
+  labels.push({ x: ylx, y: yly - 7, w: ytw, h: 14, name: 'YOU' });
+  layout.minimap = { x, y, w, h, mapX, mapY, mapW, mapH, portLabels: labels };
+  return m;
+}

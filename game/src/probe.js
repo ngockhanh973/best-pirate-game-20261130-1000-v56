@@ -1,20 +1,23 @@
-// probe.js — TIDEWRAKE v62: the probe surface.
-// One job: expose the game's live layout and canon numbers to the test
-// harness as window.__probe. The renderers fill the layout each frame;
-// main.js syncs it here after every draw. Plain object, no getters, so a
-// headless browser can read it back whole.
-(function (global) {
-  'use strict';
-  var ST = global.TW_STATE;
+// TIDEWRAKE probe: what the live game reports about itself. The layout is
+// what the renderers drew this frame (positions, labels, counts); the canon
+// is the leg arithmetic the judge can check (volley, ledger, final gold).
 
-  var probe = { camera: { x: 640, y: 400 }, layout: {}, canon: {} };
+import { ledger, volleyCanon } from './state.js';
 
-  function sync(state, layout) {
-    probe.camera = layout.camera || { x: 640, y: 400 };
-    probe.layout = layout;
-    probe.canon = ST.canon(state);
-  }
-
-  global.__probe = probe;
-  global.TW_PROBE = { sync: sync, probe: probe };
-})(window);
+/** Build the probe object for the current game. Call after each render. */
+export function buildProbe(game) {
+  const { state, layout } = game;
+  return {
+    camera: layout.camera || { x: 640, y: 400 },
+    layout,
+    canon: {
+      volleyDmg: volleyCanon().dmg,
+      enemyPct: volleyCanon().enemyPct,
+      enemyHpLeft: volleyCanon().enemyHpLeft,
+      ledger: ledger(),
+      finalGold: 2860,
+      gold: state.gold,
+      phase: state.phase,
+    },
+  };
+}

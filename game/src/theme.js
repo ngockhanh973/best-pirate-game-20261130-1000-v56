@@ -1,154 +1,105 @@
-// theme.js — TIDEWRAKE v62: palette, fonts and canvas primitives.
-// One job: every drawing helper the renderers share. No game data here.
-(function (global) {
-  'use strict';
+// TIDEWRAKE theme: one poster palette. Cream panels, dark ink, one red, one gold.
+// A panel is one job; text never leaves its panel; the sea stays the brightest thing.
 
-  var CREAM = '#f7ead0';
-  var CREAM_DARK = '#e8d5ae';
-  var INK = '#2a1c10';
-  var RED = '#a31621';
-  var RED_DARK = '#7d0f18';
-  var GOLD = '#e8b64c';
-  var GOLD_DARK = '#b98a2e';
-  var NAVY = '#1d2f4d';
-  var NAVY_DARK = '#12203a';
-  var TEAL = '#1f7a6d';
-  var SKY = '#f2a65a';
+export const CREAM = '#f6efdc';
+export const CREAM_DARK = '#e9dfc2';
+export const INK = '#1c2433';
+export const INK_SOFT = '#3d4657';
+export const BROWN = '#3a2a1a';
+export const RED = '#a31621';
+export const RED_BRIGHT = '#c1272d';
+export const GOLD = '#d4a017';
+export const GOLD_DEEP = '#9a7414';
+export const NAVY = '#1a2332';
+export const NAVY_SOFT = '#232f45';
+export const TEAL = '#2ec4b6';
+export const TEAL_BRIGHT = '#5eead4';
+export const GREEN = '#2f7d32';
 
-  var FONT_HEAD = '"Georgia", "Times New Roman", serif';
-  var FONT_BODY = '"Trebuchet MS", "Segoe UI", sans-serif';
+export const SERIF = 'Georgia, "Times New Roman", serif';
+export const SANS = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
-  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-  function lerp(a, b, t) { return a + (b - a) * t; }
+export function clamp(v, a, b) {
+  return v < a ? a : v > b ? b : v;
+}
 
-  function rr(ctx, x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
+export function rr(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
 
-  function panel(ctx, x, y, w, h, fill, stroke, lw) {
-    ctx.save();
-    ctx.fillStyle = fill || CREAM;
-    ctx.strokeStyle = stroke || INK;
-    ctx.lineWidth = lw || 2;
-    rr(ctx, x, y, w, h, 10);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
+/** Cream panel with a dark border. Returns its rect. */
+export function panel(ctx, x, y, w, h, r = 12) {
+  rr(ctx, x, y, w, h, r);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = BROWN;
+  ctx.stroke();
+  return { x, y, w, h };
+}
 
-  function pill(ctx, x, y, w, h, fill, stroke) {
-    ctx.save();
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = stroke || GOLD;
+/** Dark navy panel (charts, pills that must sit on the sea). Returns its rect. */
+export function darkPanel(ctx, x, y, w, h, r = 12) {
+  rr(ctx, x, y, w, h, r);
+  ctx.fillStyle = NAVY;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = GOLD_DEEP;
+  ctx.stroke();
+  return { x, y, w, h };
+}
+
+/** Centered text. font is a full CSS font string. */
+export function text(ctx, str, x, y, font, color, align = 'center') {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(str, x, y);
+}
+
+/** Left-aligned text. */
+export function textL(ctx, str, x, y, font, color) {
+  text(ctx, str, x, y, font, color, 'left');
+}
+
+/** A pill with centered text. Returns its rect. */
+export function pill(ctx, x, y, w, h, fill, str, font, color, border = null) {
+  rr(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (border) {
     ctx.lineWidth = 2;
-    rr(ctx, x, y, w, h, h / 2);
-    ctx.fill();
+    ctx.strokeStyle = border;
     ctx.stroke();
-    ctx.restore();
   }
+  text(ctx, str, x + w / 2, y + h / 2 + 1, font, color);
+  return { x, y, w, h, text: str };
+}
 
-  function text(ctx, s, x, y, font, color, align, baseline) {
-    ctx.save();
-    ctx.font = font;
-    ctx.fillStyle = color;
-    ctx.textAlign = align || 'left';
-    ctx.textBaseline = baseline || 'alphabetic';
-    ctx.fillText(s, x, y);
-    ctx.restore();
-  }
+/** A thin gold ring (the hero marker). */
+export function ring(ctx, cx, cy, rx, ry, color = GOLD, width = 3) {
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
 
-  function textW(ctx, s, font) {
-    ctx.save();
-    ctx.font = font;
-    var w = ctx.measureText(s).width;
-    ctx.restore();
-    return w;
-  }
-
-  function headline(ctx, s, x, y, px, color, strokeColor) {
-    ctx.save();
-    ctx.font = '900 ' + px + 'px ' + FONT_HEAD;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = strokeColor || INK;
-    ctx.lineWidth = Math.max(4, px / 9);
-    ctx.strokeText(s, x, y);
-    ctx.fillStyle = color || CREAM;
-    ctx.fillText(s, x, y);
-    ctx.restore();
-  }
-
-  function bar(ctx, x, y, w, h, frac, fill, bg) {
-    ctx.save();
-    rr(ctx, x, y, w, h, h / 2);
-    ctx.fillStyle = bg || 'rgba(0,0,0,0.25)';
-    ctx.fill();
-    if (frac > 0) {
-      rr(ctx, x, y, Math.max(h, w * clamp(frac, 0, 1)), h, h / 2);
-      ctx.fillStyle = fill || GOLD;
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function compassRose(ctx, cx, cy, r, headingDeg) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.fillStyle = NAVY_DARK;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = CREAM;
-    ctx.font = 'bold ' + Math.round(r * 0.42) + 'px ' + FONT_BODY;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('N', 0, -r + r * 0.28);
-    ctx.fillText('S', 0, r - r * 0.28);
-    ctx.fillText('W', -r + r * 0.30, 0);
-    ctx.fillText('E', r - r * 0.30, 0);
-    var a = (headingDeg - 90) * Math.PI / 180;
-    ctx.rotate(a);
-    ctx.fillStyle = RED;
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.72);
-    ctx.lineTo(r * 0.20, 0);
-    ctx.lineTo(-r * 0.20, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = CREAM;
-    ctx.beginPath();
-    ctx.moveTo(0, r * 0.72);
-    ctx.lineTo(r * 0.20, 0);
-    ctx.lineTo(-r * 0.20, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function cover(ctx, img, x, y, w, h) {
-    if (!img || !img.naturalWidth) return;
-    var s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-    var dw = img.naturalWidth * s, dh = img.naturalHeight * s;
-    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-  }
-
-  global.TW_THEME = {
-    CREAM: CREAM, CREAM_DARK: CREAM_DARK, INK: INK, RED: RED, RED_DARK: RED_DARK,
-    GOLD: GOLD, GOLD_DARK: GOLD_DARK, NAVY: NAVY, NAVY_DARK: NAVY_DARK,
-    TEAL: TEAL, SKY: SKY, FONT_HEAD: FONT_HEAD, FONT_BODY: FONT_BODY,
-    clamp: clamp, lerp: lerp, rr: rr, panel: panel, pill: pill,
-    text: text, textW: textW, headline: headline, bar: bar,
-    compassRose: compassRose, cover: cover
-  };
-})(window);
+/** A progress bar inside a panel. */
+export function bar(ctx, x, y, w, h, frac, fill, back = '#c9bd97') {
+  rr(ctx, x, y, w, h, h / 2);
+  ctx.fillStyle = back;
+  ctx.fill();
+  const fw = Math.max(h, w * clamp(frac, 0, 1));
+  rr(ctx, x, y, fw, h, h / 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}

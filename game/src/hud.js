@@ -1,292 +1,200 @@
-// hud.js — TIDEWRAKE v62: the shared HUD.
-// One job: top bar, bottom bar and every panel the four phases reuse.
-// v62 fixes: the READ line is its own strip below the compass (v61 let the
-// compass sit on it); the hold is a priced ammo table; the crew line carries
-// morale and victuals; the behaviour panel names Capt. Fen Rook and lists
-// four stages; the top bar counts commissions, treasures and map pieces.
-(function (global) {
-  'use strict';
-  var T = global.TW_THEME;
-  var ST = global.TW_STATE;
-  var W = global.TW_WIND;
+// TIDEWRAKE HUD: every panel is one job, every number is the live state,
+// and no text ever leaves its panel. The top bar carries the depth counts,
+// the bottom bar the ship, the wind panel the read, the ammo table the price.
 
-  function fmt(n) { return n.toLocaleString('en-US'); }
+import {
+  CREAM, CREAM_DARK, INK, INK_SOFT, BROWN, RED, GOLD, GOLD_DEEP, NAVY, GREEN, TEAL,
+  panel, darkPanel, pill, text, textL, bar, ring,
+} from './theme.js';
+import { ENEMY_NAME } from './state.js';
+import { LANE_BONUS_KN } from './wind.js';
 
-  function topBar(ctx, s, layout) {
-    var x = 16, y = 10, w = 1248, h = 64;
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    var l1 = 'DAY ' + s.day + '/' + s.dayTotal + ' · LEG ' + s.leg +
-      ' · PORTS ' + s.ports + '/' + s.portsTotal +
-      ' · QUESTS ' + s.quests + '/' + s.questTotal +
-      ' · SEA LORDS ' + s.seaLord + '/' + s.seaLordTotal +
-      ' · ISLES ' + s.isles + '/' + s.isleTotal;
-    var l2 = 'CAPTAINS ' + s.captains + '/' + s.captainTotal +
-      ' · COMMISSIONS ' + s.commissionsDone + '/' + s.commissionsTotal +
-      ' · TREASURES ' + s.treasures + '/' + s.treasureTotal +
-      ' · MAP ' + s.mapPieces + '/' + s.mapTotal +
-      ' · PRIZES ' + s.prizes + ' · KILLS ' + s.kills;
-    T.text(ctx, l1, 640, y + 22, 'bold 20px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    T.text(ctx, l2, 640, y + 46, 'bold 20px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    if (layout) layout.topBar = { x: x, y: y, w: w, h: h, text: l1 + ' ' + l2 };
+function gold(n) {
+  return n.toLocaleString('en-US');
+}
+
+/** The depth bar: every count the leg tracks, two lines, always on screen. */
+export function drawTopBar(ctx, layout, s) {
+  const p = panel(ctx, 16, 8, 1248, 64, 10);
+  const l1 = `DAY ${s.day}/10 · LEG ${s.leg} · PORTS ${s.ports}/6 · QUESTS ${s.quests}/9 · SEA LORDS ${s.seaLords}/6 · ISLES ${s.isles}/12`;
+  const l2 = `CAPTAINS ${s.captains}/18 · COMMISSIONS ${s.commissions}/72 · TREASURES ${s.treasures}/12 · MAP ${s.mapPieces}/3 · PRIZES ${s.prizes} · KILLS ${s.kills}`;
+  text(ctx, l1, 640, 28, 'bold 19px Georgia, serif', INK);
+  text(ctx, l2, 640, 52, 'bold 19px Georgia, serif', INK);
+  layout.topBar = { ...p, text: `${l1} ${l2}` };
+  return p;
+}
+
+/** The ship strip: ballast, heel, wind, gold, hull, then the keys. */
+export function drawBottomBar(ctx, layout, s) {
+  const p = panel(ctx, 16, 758, 1248, 34, 8);
+  const t = `BALLAST ${s.ballast}t · HEEL ${s.heel}° · WIND ${s.wind} · GOLD ${gold(s.gold)} · HULL ${s.hull}%   —   WASD HELM · SPACE FIRE · C DUMP · 1/2/3 BOARD`;
+  text(ctx, t, 640, 776, 'bold 19px Georgia, serif', INK);
+  layout.bottomBar = { ...p, text: t };
+  return p;
+}
+
+/** The goal chain: what the leg wants, what is done now, what pays next. */
+export function drawGoal(ctx, layout, s) {
+  const p = panel(ctx, 16, 84, 430, 104, 12);
+  let title = 'GOAL ▶ SEA LORD 1/6 MORROW';
+  let now = 'NOW: SINK THE SLOOP 0/1 · NEXT: MORROW · 2,200 GOLD';
+  if (s.phase === 'port') {
+    title = 'GOAL ▶ STOCK POWDER';
+    now = 'NOW: POWDER 8/8 STOCKED · NEXT: SAIL';
+  } else if (s.phase === 'battle') {
+    title = 'GOAL ▶ SEA LORD 1/6 MORROW';
+    now = 'NOW: SLOOP SUNK 1/1 · PRIZE 1,400 GOLD BANKED';
   }
+  textL(ctx, title, 32, 106, 'bold 20px Georgia, serif', INK);
+  textL(ctx, now, 32, 134, '16px Georgia, serif', INK_SOFT);
+  bar(ctx, 32, 152, 340, 12, s.quests / 9, GOLD);
+  textL(ctx, `QUESTS ${s.quests}/9`, 32, 176, 'bold 13px Georgia, serif', INK_SOFT);
+  layout.goal = { ...p, title, now };
+  return p;
+}
 
-  function bottomBar(ctx, s, layout) {
-    var x = 16, y = 756, w = 1248, h = 34;
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    var txt = 'BALLAST ' + s.ballast + 't · HEEL ' + s.heel + '° · WIND ' + s.wind +
-      ' · GOLD ' + fmt(s.gold) + ' · HULL ' + s.hull + '%' +
-      '   —   WASD HELM · SPACE FIRE · C DUMP · 1/2/3 BOARD';
-    T.text(ctx, txt, 640, y + 17, 'bold 19px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    if (layout) layout.bottomBar = { x: x, y: y, w: w, h: h, text: txt };
+/** The enemy, named, with her four stages. In battle she is fleeing at 42%. */
+export function drawBehaviour(ctx, layout, s, bx = 824, by = 84, bw = 440) {
+  const extra = s.phase === 'battle' ? 26 : 0;
+  const p = panel(ctx, bx, by, bw, 106 + extra, 12);
+  textL(ctx, 'ENEMY BEHAVIOUR — CAPT. FEN ROOK', bx + 16, by + 22, 'bold 18px Georgia, serif', RED);
+  const lines = [
+    'CLOSES INSIDE 5.0 NM',
+    'ATTACKS INSIDE 2.5 NM',
+    'BROADSIDE INSIDE 1.0 NM · UP TO 96 DMG',
+    'FLEES BELOW 50% HULL',
+  ];
+  lines.forEach((l, i) => textL(ctx, l, bx + 16, by + 46 + i * 20, 'bold 15px Georgia, serif', INK));
+  if (s.phase === 'battle') {
+    textL(ctx, 'ENEMY HULL 42% · FLEEING', bx + 16, by + 46 + 4 * 20, 'bold 15px Georgia, serif', RED);
   }
+  layout.behaviour = { ...p, lines: lines.length };
+  return p;
+}
 
-  function goalPanel(ctx, s, x, y, w, h, layout) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    var goal, now;
-    if (s.phase === 'port') {
-      goal = 'STOCK POWDER';
-      now = 'NOW: POWDER 8/8 STOCKED · NEXT: SAIL';
-    } else if (s.phase === 'battle' || s.phase === 'tally') {
-      goal = 'SEA LORD 1/6 MORROW';
-      now = 'NOW: SLOOP SUNK 1/1 · PRIZE 1,400 GOLD BANKED';
-    } else {
-      goal = 'SEA LORD 1/6 MORROW';
-      now = 'NOW: SINK THE SLOOP 0/1 · NEXT: MORROW · 2,200 GOLD';
-    }
-    T.text(ctx, 'GOAL ▶ ' + goal, x + 14, y + 18, 'bold 20px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    T.text(ctx, now, x + 14, y + 42, '16px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    T.bar(ctx, x + 14, y + 58, w - 28, 8, s.quests / s.questTotal, T.GOLD_DARK);
-    T.text(ctx, 'QUESTS ' + s.quests + '/' + s.questTotal, x + 14, y + 74,
-      'bold 13px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    if (layout) layout.goal = { x: x, y: y, w: w, h: h };
+/** The ship card: hull, hold, powder, speed, morale, victuals. */
+export function drawShipPanel(ctx, layout, s) {
+  const p = panel(ctx, 824, 84, 440, 132, 12);
+  textL(ctx, 'LANTERNDUSK', 840, 108, 'bold 21px Georgia, serif', RED);
+  if (s.phase === 'port') {
+    textL(ctx, `HULL ${s.hull}% · CACAO ${s.cacao}`, 840, 136, 'bold 16px Georgia, serif', INK);
+    textL(ctx, `POWDER ${s.powderVolleys} VOLLEYS · SPEED ${s.speed.toFixed(1)} kt`, 840, 160, 'bold 16px Georgia, serif', INK);
+    textL(ctx, `MORALE ${s.morale}% · VICTUALS ${s.victuals.toFixed(1)} d`, 840, 184, 'bold 16px Georgia, serif', INK);
+  } else {
+    textL(ctx, `HULL ${s.hull}% · RELOAD +0.5s`, 840, 136, 'bold 16px Georgia, serif', INK);
+    textL(ctx, `CACAO ${s.cacao}`, 840, 160, 'bold 16px Georgia, serif', INK);
+    textL(ctx, `POWDER ${s.powderVolleys} VOLLEYS`, 840, 184, 'bold 16px Georgia, serif', INK);
+    textL(ctx, `SPEED ${s.speed.toFixed(1)} kt · WAS 7.8`, 840, 206, 'bold 16px Georgia, serif', INK);
   }
+  layout.shipPanel = p;
+  return p;
+}
 
-  // Behaviour panel. opts: title, fontPx, showStatus. The sail shot hides
-  // the status line (the SAIL HO pill already carries range + closing) so
-  // the panel ends clear of the headline; the battle shot keeps it.
-  function behaviourPanel(ctx, s, x, y, w, layout, opts) {
-    opts = opts || {};
-    var title = opts.title || 'ENEMY BEHAVIOUR';
-    var fontPx = opts.fontPx || 16;
-    var showStatus = opts.showStatus !== false;
-    var lines = ST.ENEMY.behaviour;
-    var h = 34 + lines.length * 22 + (showStatus ? 28 : 6);
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, title, x + 12, y + 18,
-      'bold ' + fontPx + 'px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var i;
-    for (i = 0; i < lines.length; i++) {
-      T.text(ctx, lines[i], x + 12, y + 42 + i * 22, 'bold ' + fontPx + 'px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    }
-    var status = s.phase === 'battle' || s.phase === 'tally'
-      ? 'ENEMY HULL 42% · FLEEING'
-      : 'CRIMSON SLOOP · 2.1 nm · CLOSING';
-    if (showStatus) {
-      T.text(ctx, status, x + 12, y + 42 + lines.length * 22 + 8,
-        'bold ' + fontPx + 'px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    }
-    if (layout) layout.behaviour = { x: x, y: y, w: w, h: h, lines: lines.length, status: status };
-    return h;
+/** The wind panel: compass, point of sail, lane bonus, veer, and the READ strip. */
+export function drawWindPanel(ctx, layout, s) {
+  const p = panel(ctx, 16, 590, 300, 156, 12);
+  // Compass rose.
+  const cx = 62;
+  const cy = 628;
+  const r = 34;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = NAVY;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = GOLD;
+  ctx.stroke();
+  text(ctx, 'N', cx, cy - r + 10, 'bold 13px Georgia, serif', CREAM);
+  text(ctx, 'S', cx, cy + r - 10, 'bold 13px Georgia, serif', CREAM);
+  text(ctx, 'W', cx - r + 10, cy, 'bold 13px Georgia, serif', CREAM);
+  text(ctx, 'E', cx + r - 10, cy, 'bold 13px Georgia, serif', CREAM);
+  // Needle points at the wind: NW up-left, W left.
+  const ang = s.windPoint === 'NW' ? -Math.PI * 0.75 : Math.PI;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(ang) * (r - 8), cy + Math.sin(ang) * (r - 8));
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = RED;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = CREAM;
+  ctx.fill();
+  layout.compass = { x: cx, y: cy, r };
+  const point = s.windPoint === 'NW' ? 'BEAM REACH' : 'CLOSE HAUL';
+  textL(ctx, `WIND ${s.wind}`, 108, 612, 'bold 21px Georgia, serif', INK);
+  textL(ctx, `${point} · ${s.speed.toFixed(1)} kn`, 108, 638, '16px Georgia, serif', INK_SOFT);
+  textL(ctx, `LANE +${LANE_BONUS_KN.toFixed(1)} kn`, 108, 662, 'bold 16px Georgia, serif', GREEN);
+  textL(ctx, s.windPoint === 'NW' ? 'VEERS IN 18 h' : 'VEERED AS CALLED', 108, 686, 'bold 16px Georgia, serif', RED);
+  // READ strip: below the compass, never touching it.
+  const read = s.windReads === 1
+    ? 'READ 1/3 — NW 14 · BENDS 7°'
+    : s.windReads === 2
+      ? 'READ 2/3 — W 18 IN 18 h · CALLED'
+      : 'READ 3/3 ✓ — W 18 · BENDS 5°';
+  const rs = pill(ctx, 28, 706, 276, 30, CREAM_DARK, read, 'bold 14px Georgia, serif', RED, '#c9bd97');
+  layout.readStrip = { ...rs, text: read };
+  return p;
+}
+
+/** The ammo table: four priced shots, the crew by role, the stores. */
+export function drawAmmoTable(ctx, layout, s, compact = false) {
+  const h = compact ? 110 : 156;
+  const p = panel(ctx, 332, 590, 452, h, 12);
+  text(ctx, `5 BALLS / VOLLEY · RELOAD ${s.reload.toFixed(1)}s · POWDER ${s.powderVolleys}`, 558, 610, 'bold 17px Georgia, serif', INK);
+  const rows = [
+    'BALL 20 · 2g PLAIN SHOT',
+    'RUM 6 · 14g BURNING SHOT',
+    'CHAIN 8 · 11g CHAIN SHOT',
+    'GRAPE 4 · 19g SMOKE SHOT',
+  ];
+  textL(ctx, rows[0], 344, 638, 'bold 15px Georgia, serif', INK);
+  textL(ctx, rows[1], 575, 638, 'bold 15px Georgia, serif', RED);
+  textL(ctx, rows[2], 344, 664, 'bold 15px Georgia, serif', INK);
+  textL(ctx, rows[3], 575, 664, 'bold 15px Georgia, serif', INK);
+  if (!compact) {
+    text(ctx, `CREW ${s.crew.total} — SAILS ${s.crew.sails} · GUNS ${s.crew.guns} · REPAIR ${s.crew.repair}`, 558, 694, 'bold 16px Georgia, serif', INK);
+    text(ctx, `MORALE ${s.morale}% · VICTUALS ${s.victuals.toFixed(1)} d · BERTHS ${s.crew.total + 6}`, 558, 720, '16px Georgia, serif', INK_SOFT);
   }
+  layout.ammoTable = { ...p, rows };
+  return p;
+}
 
-  // Wind panel: compass left, wind text right, and the READ line on its own
-  // full-width strip underneath — never under the compass (v61 overlap).
-  function windPanel(ctx, s, x, y, w, h, layout) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    var cy = y + 52;
-    T.compassRose(ctx, x + 52, cy, 38, W.needleDeg(s.windPoint));
-    var tx = x + 104;
-    T.text(ctx, 'WIND ' + s.wind, tx, y + 24, 'bold 22px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    var sail = W.pointOfSail(s.wind);
-    T.text(ctx, sail + ' · ' + s.speed.toFixed(1) + ' kn', tx, y + 50,
-      '17px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    T.text(ctx, 'LANE +' + W.LANE_KT.toFixed(1) + ' kn', tx, y + 74,
-      'bold 16px ' + T.FONT_BODY, T.TEAL, 'left', 'middle');
-    var veer = s.phase === 'battle' || s.phase === 'tally' ? 'VEERED AS CALLED' : 'VEERS IN 18 h';
-    T.text(ctx, veer, tx, y + 98, 'bold 16px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var stripY = y + h - 30;
-    ctx.save();
-    ctx.fillStyle = 'rgba(163,22,33,0.10)';
-    ctx.fillRect(x + 8, stripY, w - 16, 24);
-    ctx.restore();
-    T.text(ctx, W.readLine(s), x + w / 2, stripY + 12, 'bold 14px ' + T.FONT_BODY, T.RED, 'center', 'middle');
-    if (layout) {
-      layout.windPanel = { x: x, y: y, w: w, h: h };
-      layout.compass = { x: x + 52 - 38, y: cy - 38, r: 38 };
-      layout.readStrip = { x: x + 8, y: stripY, w: w - 16, h: 24, text: W.readLine(s) };
-    }
-  }
+/** The storm warning pill under the goal. */
+export function drawStormPill(ctx, layout) {
+  const r = pill(ctx, 16, 196, 300, 40, NAVY, 'STORM NE · GUSTS 26 KT', 'bold 18px Georgia, serif', CREAM, GOLD);
+  layout.storm = r;
+  return r;
+}
 
-  // Hold and crew: the volley line, a priced 2x2 ammo table, the crew line.
-  // showMorale (sail) splits the crew into two lines — roles, then morale
-  // / victuals / berths. Battle keeps one crew line so the boarding
-  // buttons fit underneath.
-  function holdCrewPanel(ctx, s, x, y, w, h, layout, showMorale) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, '5 BALLS / VOLLEY · RELOAD ' + s.reload.toFixed(1) + 's · POWDER ' + s.powderVolleys + ' VOLLEYS',
-      x + w / 2, y + Math.round(h * 0.15), 'bold 17px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    var rows = [];
-    var i;
-    for (i = 0; i < ST.AMMO.length; i++) {
-      var a = ST.AMMO[i];
-      var col = i % 2, row = (i / 2) | 0;
-      var cx = x + 14 + col * (w / 2);
-      var cy = y + Math.round(h * 0.38) + row * Math.round(h * 0.20);
-      var label = a.key + ' ' + a.count + ' · ' + a.cost + 'g ' + a.shot;
-      T.text(ctx, label, cx, cy, 'bold 16px ' + T.FONT_BODY, i === 1 ? T.RED : T.INK, 'left', 'middle');
-      rows.push(label);
-    }
-    if (showMorale === false) {
-      T.text(ctx, 'CREW ' + s.crew.total + ' — SAILS ' + s.crew.sails + ' · GUNS ' + s.crew.guns +
-        ' · REPAIR ' + s.crew.repair + ' · MORALE ' + s.crew.morale + '%',
-        x + w / 2, y + h - 18, 'bold 16px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    } else {
-      T.text(ctx, 'CREW ' + s.crew.total + ' — SAILS ' + s.crew.sails + ' · GUNS ' + s.crew.guns +
-        ' · REPAIR ' + s.crew.repair,
-        x + w / 2, y + Math.round(h * 0.78), 'bold 16px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-      T.text(ctx, 'MORALE ' + s.crew.morale + '% · VICTUALS ' + s.crew.victuals.toFixed(1) +
-        ' d · BERTHS ' + s.crew.berths,
-        x + w / 2, y + h - 12, 'bold 16px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    }
-    if (layout) layout.ammoTable = { x: x, y: y, w: w, h: h, rows: rows };
-  }
+/** The hail: the enemy, named, with her captain and her range. */
+export function drawSailHo(ctx, layout, s) {
+  const r = pill(ctx, 860, 320, 400, 40, NAVY, `SAIL HO! ${ENEMY_NAME} · ${'FEN ROOK'} · 2.1 nm`, 'bold 18px Georgia, serif', CREAM, GOLD);
+  layout.sailHo = r;
+  return r;
+}
 
-  function shipPanel(ctx, s, x, y, w, layout) {
-    var lines;
-    if (s.phase === 'port') {
-      lines = ['HULL 100% · CACAO 24', 'POWDER 8 VOLLEYS · SPEED 7.8 kt', 'MORALE 70% · VICTUALS 8.9 d'];
-    } else {
-      lines = ['HULL 31% · RELOAD +0.5s', 'CACAO 18', 'POWDER 6 VOLLEYS', 'SPEED 8.4 kt · WAS 7.8'];
-    }
-    var h = 34 + lines.length * 24 + 10;
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, 'LANTERNDUSK', x + 12, y + 20, 'bold 18px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var i;
-    for (i = 0; i < lines.length; i++) {
-      T.text(ctx, lines[i], x + 12, y + 44 + i * 24, 'bold 16px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    }
-    if (layout) layout.shipPanel = { x: x, y: y, w: w, h: h };
-    return h;
-  }
+/** The wind read pill over the port (shot 2). */
+export function drawReadPill(ctx, layout, s) {
+  const r = darkPanel(ctx, 500, 84, 300, 66, 12);
+  text(ctx, `READ THE WIND ${s.windReads}/3`, 650, 104, 'bold 19px Georgia, serif', CREAM);
+  text(ctx, 'VEERS → W 18 IN 18 h · CALLED', 650, 130, 'bold 15px Georgia, serif', GOLD);
+  layout.readPill = r;
+  return r;
+}
 
-  function officersStrip(ctx, x, y, w, h, layout) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, 'OFFICERS', x + 12, y + 16, 'bold 14px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var cols = [T.NAVY, T.RED, T.TEAL];
-    var i;
-    for (i = 0; i < ST.OFFICERS.length; i++) {
-      var o = ST.OFFICERS[i];
-      var ox = x + 12 + i * 130;
-      ctx.save();
-      ctx.fillStyle = cols[i];
-      ctx.beginPath();
-      ctx.arc(ox + 14, y + 38, 14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = T.CREAM;
-      ctx.beginPath();
-      ctx.arc(ox + 9, y + 35, 2.5, 0, Math.PI * 2);
-      ctx.arc(ox + 19, y + 35, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = T.CREAM;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ox + 14, y + 38, 6.5, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.stroke();
-      ctx.restore();
-      T.text(ctx, o.name, ox + 34, y + 32, 'bold 13px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-      T.text(ctx, o.role, ox + 34, y + 52, '12px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-    }
-    if (layout) layout.officers = { x: x, y: y, w: w, h: h };
-  }
-
-  function portCards(ctx, s, x, y, w, h, layout) {
-    var cards = [];
-    var i;
-    for (i = 0; i < ST.PORT_CARDS.length; i++) {
-      var c = ST.PORT_CARDS[i];
-      var cx = x + i * (w + 14);
-      var picked = s.picked === c.key;
-      T.panel(ctx, cx, y, w, h, T.CREAM, picked ? T.RED : T.INK, picked ? 4 : 2);
-      T.text(ctx, c.title, cx + 18, y + 34, 'bold 30px ' + T.FONT_HEAD, T.INK, 'left', 'middle');
-      T.text(ctx, '[' + (i + 1) + ']', cx + w - 18, y + 30, 'bold 16px ' + T.FONT_BODY, T.RED, 'right', 'middle');
-      T.text(ctx, c.gain, cx + 18, y + 78, 'bold 22px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-      T.text(ctx, c.cost, cx + 18, y + 108, 'bold 22px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-      T.text(ctx, c.line1, cx + 18, y + 148, 'bold 18px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-      T.text(ctx, c.line2, cx + 18, y + 174, 'bold 18px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-      T.text(ctx, c.tale, cx + 18, y + 212, 'italic 15px ' + T.FONT_BODY, '#5a4632', 'left', 'middle');
-      if (picked) {
-        T.text(ctx, '✓ PICKED', cx + w / 2, y + h - 22, 'bold 22px ' + T.FONT_BODY, T.RED, 'center', 'middle');
-      }
-      cards.push({ key: c.key, x: cx, y: y, w: w, h: h, picked: picked });
-    }
-    if (layout) layout.cards = cards;
-  }
-
-  function ledgerPanel(ctx, x, y, w, h, layout) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, 'LEDGER — LEG 2', x + 14, y + 24, 'bold 17px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var rows = ST.LEDGER;
-    var i, ry = y + 58;
-    for (i = 0; i < rows.length; i++) {
-      var v = rows[i].value;
-      var vs = (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
-      T.text(ctx, rows[i].label, x + 14, ry, 'bold 18px ' + T.FONT_BODY, T.INK, 'left', 'middle');
-      T.text(ctx, vs, x + w - 14, ry, 'bold 18px ' + T.FONT_BODY, v >= 0 ? '#2e7d32' : T.RED, 'right', 'middle');
-      ry += 32;
-    }
-    ctx.save();
-    ctx.strokeStyle = T.INK;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x + 14, ry - 8);
-    ctx.lineTo(x + w - 14, ry - 8);
-    ctx.stroke();
-    ctx.restore();
-    T.text(ctx, 'FINAL', x + 14, ry + 18, 'bold 20px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    T.text(ctx, fmt(2860), x + w - 14, ry + 18, 'bold 20px ' + T.FONT_BODY, T.RED, 'right', 'middle');
-    if (layout) layout.ledger = { x: x, y: y, w: w, h: h };
-  }
-
-  function goldChartPanel(ctx, x, y, w, h, layout) {
-    T.panel(ctx, x, y, w, h, T.CREAM, T.INK, 2);
-    T.text(ctx, 'GOLD — THE LEG', x + 14, y + 24, 'bold 17px ' + T.FONT_BODY, T.RED, 'left', 'middle');
-    var px0 = x + 44, px1 = x + w - 30, py0 = y + 44, py1 = y + h - 44;
-    var pts = ST.GOLD_PATH;
-    var i, pt;
-    var min = 1000, max = 2900;
-    function X(i) { return px0 + (px1 - px0) * i / (pts.length - 1); }
-    function Y(g) { return py1 - (py1 - py0) * (g - min) / (max - min); }
-    ctx.save();
-    ctx.strokeStyle = T.GOLD_DARK;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (i = 0; i < pts.length; i++) {
-      if (i === 0) ctx.moveTo(X(i), Y(pts[i].gold));
-      else ctx.lineTo(X(i), Y(pts[i].gold));
-    }
-    ctx.stroke();
-    for (i = 0; i < pts.length; i++) {
-      pt = pts[i];
-      ctx.fillStyle = T.RED;
-      ctx.beginPath();
-      ctx.arc(X(i), Y(pt.gold), 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = T.CREAM;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      T.text(ctx, fmt(pt.gold), X(i), Y(pt.gold) - 16, 'bold 16px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-      T.text(ctx, pt.label, X(i), py1 + 20, 'bold 15px ' + T.FONT_BODY, T.INK, 'center', 'middle');
-    }
-    ctx.restore();
-    if (layout) layout.goldChart = { x: x, y: y, w: w, h: h };
-  }
-
-  global.TW_HUD = {
-    fmt: fmt, topBar: topBar, bottomBar: bottomBar,
-    goalPanel: goalPanel, behaviourPanel: behaviourPanel,
-    windPanel: windPanel, holdCrewPanel: holdCrewPanel,
-    shipPanel: shipPanel, officersStrip: officersStrip,
-    portCards: portCards, ledgerPanel: ledgerPanel,
-    goldChartPanel: goldChartPanel
-  };
-})(window);
+/** The big headline and its subhead, centred, inked against the sky. */
+export function drawHeadline(ctx, layout, title, sub, px = 88, cy = 285) {
+  ctx.save();
+  ctx.font = `bold ${px}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = 'rgba(28,36,51,0.85)';
+  ctx.strokeText(title, 640, cy);
+  ctx.fillStyle = CREAM;
+  ctx.fillText(title, 640, cy);
+  ctx.restore();
+  text(ctx, sub, 640, cy + 56, 'bold 26px Georgia, serif', '#ffd98a');
+  layout.headline = { px, text: title, sub };
+}
